@@ -54,6 +54,7 @@
 | [06-products.md](./06-products.md) | 商品库和商品详情的细节 |
 | [07-collect.md](./07-collect.md) | 采集怎么搬、怎么和运营共用一个数据库 |
 | [08-old-plan.md](./08-old-plan.md) | 旧方案哪些沿用、哪些不用、为什么 |
+| [09-batches.md](./09-batches.md) | 改价、改库存、上架这些大批量怎么拆成小块、怎么自动接上 |
 | [../rules.md](../rules.md) | 写代码的规矩 |
 
 ## 你已经定了的
