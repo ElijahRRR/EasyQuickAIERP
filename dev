@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# 平时只用这一个命令。./dev 不带参数会列出能做什么。
+set -euo pipefail
+cd "$(dirname "$0")"
+
+need() { command -v "$1" >/dev/null || { echo "还没装 $1，先运行：$2"; exit 1; }; }
+
+python_ready() {
+  need uv "brew install uv"
+  uv sync --quiet
+}
+
+web_ready() {
+  [ -d web ] || return 0
+  need npm "brew install node"
+  [ -d web/node_modules ] || (cd web && npm ci --no-fund --no-audit)
+  if [ ! -d web/dist ] || [ -n "$(find web/src web/index.html web/package.json -newer web/dist/index.html -print -quit)" ]; then
+    echo "正在打包网页……"
+    (cd web && npm run build)
+  fi
+}
+
+case "${1:-}" in
+  setup)
+    need psql "brew install postgresql@18 && brew services start postgresql@18"
+    python_ready
+    uv run python -m server.cli setup
+    uv run python -m server.cli migrate
+    read -rp "你的邮箱（用来登录）：" email
+    read -rp "你的名字：" name
+    uv run python -m server.cli add-user "$email" "$name"
+    ;;
+  demo)
+    need psql "brew install postgresql@18 && brew services start postgresql@18"
+    python_ready
+    web_ready
+    shift
+    exec uv run python -m tests.demo "$@"
+    ;;
+  start)
+    python_ready
+    web_ready
+    shift
+    exec uv run python -m server.cli start "$@"
+    ;;
+  check)
+    python_ready
+    uv run ruff format --check .
+    uv run ruff check .
+    uv run mypy
+    uv run lint-imports
+    uv run pytest
+    if [ -d web ]; then (cd web && npm run check); fi
+    ;;
+  *)
+    cat <<'TXT'
+./dev demo    先看看：虚构数据加假的沃尔玛，不碰真店铺
+./dev setup   第一次用：建库、生成密钥、建你的账号
+./dev start   启动
+./dev check   改完代码跑一遍：格式、类型、依赖方向、测试
+TXT
+    ;;
+esac

@@ -24,3 +24,47 @@ dev = [
     "pytest>=9.2,<10",
     "ruff>=0.17,<0.18",
 ]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PT", "S", "DTZ", "T20"]
+# 中文标点不是写错；测试里用 assert；SQL 拼的都是写死的表名和列名
+ignore = ["RUF001", "RUF002", "RUF003", "S101", "S608", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S107"]
+"server/cli.py" = ["T20"]
+"tests/demo.py" = ["T20", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["server"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+pythonpath = ["."]
+
+[tool.importlinter]
+root_package = "server"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "只能从上往下引用"
+type = "layers"
+layers = ["server.app", "server.api | server.jobs", "server.modules", "server.platforms", "server.core"]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "规则是纯计算，不碰数据库和平台"
+type = "forbidden"
+source_modules = ["server.modules.*.rules"]
+forbidden_modules = ["server.core.db", "server.platforms", "psycopg", "httpx"]
