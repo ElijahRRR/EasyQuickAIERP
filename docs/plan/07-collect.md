@@ -39,6 +39,8 @@ update app.collect_items
 returning *;
 ```
 
+领、交两个动作已经写好，在 `server/modules/collect/service.py`（`claim`、`finish`），审单先用上了。第 3 步搬采集进程时接到这两个上，再加批次。
+
 `skip locked` 让几个采集线程同时领，不会领到同一个。领走 3 分钟没回音，自动还回去。
 
 ## 写结果
