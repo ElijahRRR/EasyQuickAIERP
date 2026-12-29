@@ -20,7 +20,8 @@
 | `worker/parser.py` 解析页面 | 原样搬，一行判断不改，测试一起搬 |
 | `worker/engine.py`、`session.py`、`adaptive.py`、`proxy.py`、`ziputil.py` 抓取、会话、调速、代理、切邮编 | 搬逻辑，把“HTTP 领任务、交结果”换成直接读写数据库 |
 | `worker/screenshot.py` 截图 | 搬 |
-| `common/slowhash.py`、`common/core/completeness.py`、`error_types.py`、`retry.py`、`textclean.py`、`zipcode.py` | 原样搬 |
+| `common/core/completeness.py`、`error_types.py`、`retry.py`、`textclean.py`、`zipcode.py` | 原样搬 |
+| `common/slowhash.py` | 不搬。它是为了让两个数据库都知道“内容变没变”，现在一个数据库，写的时候直接比 |
 | `common/database.py`、`common/pgdb/` 旧库的读写 | 不搬，按新表重写 |
 | `server/` 接口和旧页面 | 不搬 |
 
@@ -44,10 +45,10 @@ returning *;
 
 每 200 个或每 1 秒写一次，一个事务里做四件事：
 
-1. `product_snapshots` 加一行。
-2. `product_latest` 更新这个“ASIN 加邮编”。只有比原来的新才更新。
-3. 采成功的，更新 `products`：空值不盖旧值；`slow_hash` 变了，把用到它的团队的审核标成“要重审”。
-4. `collect_items` 写状态和原因。
+1. `product_offers` 更新这个“ASIN 加邮编”。和原来不一样，才在 `product_offer_changes` 加一行；一样就只更新“最近看过的时间”。
+2. 采成功的，更新 `products`：空值不盖旧值；审核要看的内容变了，把用到它的团队的审核标成“要重审”。
+3. `collect_items` 写状态和原因。
+4. 排下一件事：审单要的就去机审，在卖的就去算售价。
 
 ## 一个 ASIN 的结果
 
@@ -74,7 +75,7 @@ returning *;
 
 过了这一关才往下走：
 
-1. 用虚构数据灌 50 万个商品、2000 万条快照。
+1. 用虚构数据灌 150 万个商品、2000 万条变化记录。
 2. 模拟采集每分钟写 5000 个，连续 30 分钟。
 3. 同时每秒打开 5 次商品库和 1 次商品详情。
 4. 要求：写入不积压；商品库 95% 的请求在 1 秒内；详情 95% 在 0.5 秒内。
@@ -87,4 +88,3 @@ returning *;
 
 - 标题、品牌、类目、五点、尺寸、重量、UPC、图片：必须完全一样。
 - 价格、运费、库存、配送时长：列出不一样的，看是不是亚马逊真的变了。
-- `slow_hash` 必须一样，不然全部商品会被重新审一遍。
