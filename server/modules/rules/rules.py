@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from server.core.errors import UserError
-from server.core.schema import Model
+from server.core.schema import Model, read_form
 
 Channel = Literal["FBA", "FBM"]
 MAX_DAYS = 30
@@ -116,7 +116,7 @@ def check(rule: HaulRule, channels: list[Channel]) -> None:
 
 def merge(template: dict[str, Any] | None, own: dict[str, Any]) -> HaulRule:
     """一家店实际用的规则：先用那一套，再换上它单独改的几项。"""
-    return HaulRule.model_validate({**(template or {}), **own})
+    return read_form(HaulRule, {**(template or {}), **own})
 
 
 def changes(old: HaulRule, new: HaulRule) -> list[str]:

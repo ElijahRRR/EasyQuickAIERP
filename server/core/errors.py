@@ -1,5 +1,8 @@
 """给人看的错误。message 直接显示在页面上，所以要写成人能照着做的一句话。"""
 
+from collections.abc import Sequence
+from typing import Any
+
 
 class UserError(Exception):
     """人能处理的错误。"""
@@ -11,6 +14,23 @@ class UserError(Exception):
         self.code = code
         self.message = message
         self.field = field
+
+
+class BadForm(UserError):
+    """填的内容形状不对。默认的报错会把填的原样返回，里面可能有店铺密钥，所以只说哪一项。"""
+
+    status = 422
+
+    def __init__(self, errors: Sequence[Any]) -> None:
+        first = errors[0]
+        where = [str(x) for x in first["loc"] if x not in ("body", "query", "path", "header")]
+        message = str(first["msg"]).removeprefix("Value error, ")
+        known = first["type"] == "value_error"  # 我们自己写的话，直接能给人看
+        super().__init__(
+            "bad_form",
+            message if known else "有一项填得不对",
+            field=".".join(where) or None,
+        )
 
 
 class NotSignedIn(UserError):

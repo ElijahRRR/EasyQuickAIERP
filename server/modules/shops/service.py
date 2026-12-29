@@ -162,3 +162,12 @@ def rule_parts(
         (shop_id,),
     ).fetchone()
     return (row["rule_id"], row["body"], row["own"]) if row else (None, None, {})
+
+
+def machine_only(conn: Conn) -> list[int]:
+    """关掉了“机审拿不准的由用户看”的店。它们的订单只过机审，不进待审订单。"""
+    rows = conn.execute(
+        "select r.shop_id from shop_rules r left join haul_rules h on h.id = r.rule_id"
+        " where coalesce(r.own->'review', h.body->'review') = 'false'::jsonb"
+    )
+    return [r["shop_id"] for r in rows]

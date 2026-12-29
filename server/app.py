@@ -10,12 +10,11 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
 
-from server.api import auth, rules, shops
+from server.api import auth, orders, rules, shops
 from server.api.deps import same_origin
 from server.core import db
-from server.core.errors import UserError
+from server.core.errors import BadForm, UserError
 
 logger = logging.getLogger("server")
 
@@ -38,7 +37,7 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     redoc_url=None,
 )
-for part in (auth, shops, rules):
+for part in (auth, shops, rules, orders):
     app.include_router(part.router)
 
 
@@ -52,14 +51,8 @@ def user_error(_: Request, e: UserError) -> JSONResponse:
 
 
 @app.exception_handler(RequestValidationError)
-@app.exception_handler(ValidationError)
-def bad_form(_: Request, e: RequestValidationError | ValidationError) -> JSONResponse:
-    """默认的报错会把填的内容原样返回，里面可能有店铺密钥。这里只说哪一项不对。"""
-    first = e.errors()[0]
-    where = [str(x) for x in first["loc"] if x not in ("body", "query", "path", "header")]
-    message = str(first["msg"]).removeprefix("Value error, ")
-    known = first["type"] == "value_error"  # 我们自己写的话，直接能给人看
-    return _say(422, "bad_form", message if known else "有一项填得不对", ".".join(where) or None)
+def bad_form(request: Request, e: RequestValidationError) -> JSONResponse:
+    return user_error(request, BadForm(e.errors()))
 
 
 @app.exception_handler(Exception)

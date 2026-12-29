@@ -18,7 +18,6 @@ from server.modules.orders import operations as orders
 from server.modules.rules import operations as rule_ops
 from server.modules.rules import rules as haul
 from server.modules.rules import service as rule_service
-from server.modules.rules.rules import HaulRule
 from server.modules.shops import link, rules, service
 from server.platforms.walmart.client import Access
 
@@ -399,7 +398,7 @@ def _own(template: dict[str, Any] | None, own: dict[str, Any]) -> dict[str, Any]
     """只留真的和那一套不一样的几项。那一套以后改了，没单独改过的几项会跟着变。"""
     if unknown := own.keys() - haul.FIELDS.keys():
         raise UserError("bad_rule", f"没有“{sorted(unknown)[0]}”这一项")
-    clean = rule_ops.dump(HaulRule.model_validate({**(template or {}), **own}))
+    clean = rule_ops.dump(haul.merge(template, own))
     return {k: clean[k] for k in own if template is None or clean[k] != template.get(k)}
 
 

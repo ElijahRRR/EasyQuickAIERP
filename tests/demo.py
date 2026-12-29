@@ -35,6 +35,17 @@ RULE = {
 }
 
 
+#: 审核设置：汇率、价格区间都是编的
+ORDER_RULES = {
+    "suppliers": [
+        {"name": "采购方甲", "channel": "FBA", "from": "0", "to": "60", "rate": "0.92"},
+        {"name": "采购方乙", "channel": "FBA", "from": "0", "to": "200", "rate": "0.95"},
+        {"name": "采购方丙", "channel": "FBM", "from": "20", "to": "120", "rate": "0.9"},
+    ],
+    "zips": ["99950"],
+}
+
+
 def fake_site() -> None:
     from tests.fakes import walmart
 
@@ -53,6 +64,8 @@ def seed() -> None:
     """一家已经启用的店、一家刚登记的店、一套规则。第三家留给你自己登记。"""
     from server import cli
     from server.core.auth import sign_in, who
+    from server.modules.orders import settings
+    from server.modules.orders.judge import OrderRules
     from server.modules.rules import operations as rules
     from server.modules.rules.rules import HaulRule
     from server.modules.shops import operations as shops
@@ -63,6 +76,7 @@ def seed() -> None:
     cli.add_user(*STAFF, PASSWORD, team_id=team, role="member")
     boss = who(sign_in(BOSS[0], PASSWORD))
     rule = rules.create(boss, team, "常用搬砖", HaulRule.model_validate(RULE))
+    settings.save(boss, team, OrderRules.model_validate(ORDER_RULES), 0)
     for n, team_id, name in ((3, team, "示例店 A"), (2, other, "示例店 B")):
         link = LinkForm(client_id=f"demo-client-{n}", client_secret="secret-example")
         shop = shops.create(
@@ -99,6 +113,9 @@ def main() -> None:
     fake_site()
     if fresh:
         seed()
+    from tests.fakes import collector
+
+    threading.Thread(target=collector.forever, daemon=True).start()
     print(f"\n演示账号 {BOSS[0]} ，密码 {PASSWORD}")
     print("登记新店时填 Client ID：demo-client-1 ，Client Secret：secret-example\n")
     cli.serve(args.port)

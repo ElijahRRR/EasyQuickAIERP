@@ -19,6 +19,7 @@ from server.core.actor import SYSTEM, Actor
 from server.core.db import Conn
 from server.core.runs import RunFailed, RunStopped
 from server.modules.listings import service as listings
+from server.modules.orders import review
 from server.modules.shops import link
 from server.platforms.errors import KeyRejected, PlatformError
 from server.platforms.walmart import orders as walmart
@@ -155,6 +156,8 @@ def pull_changes(team_id: int, shop_id: int) -> Tally:
         return tally
     with db.tx(db.team(team_id)) as conn:
         _mark(conn, team_id, shop_id, now, None)
+        # 没有新订单也审一次：等着的价格可能过了一天，要再采
+        review.start(conn, team_id)
     return tally
 
 
@@ -183,7 +186,10 @@ def _pull(
         for page in walmart.pages(shop, start, end, changed_since=changed_since):
             orders = _confirm_dates(shop, team_id, shop_id, page.orders)
             with db.tx(db.team(team_id)) as conn:
-                on_page(conn, page.total, store(conn, team_id, shop_id, orders))
+                got = store(conn, team_id, shop_id, orders)
+                on_page(conn, page.total, got)
+                if got.added or got.changed:  # 不等全部拉完，新的单先审起来
+                    review.start(conn, team_id)
     except walmart.TooMany as e:
         if end - start <= SHORTEST:
             raise RunFailed("too_many", "一小时里超过一万单，拉不下来") from e
@@ -310,6 +316,17 @@ def _fill_sources(conn: Conn, shop_id: int, order_ids: list[int]) -> None:
         (order_ids,),
     ).fetchall()
     known = listings.sources(conn, shop_id, [r["sku"] for r in rows])
+    # 在线商品里不知道的，看看以前的订单有没有人补过
+    said = {
+        r["sku"]: r["source_asin"]
+        for r in conn.execute(
+            "select distinct on (sku) sku, source_asin from order_lines"
+            " where shop_id = %s and sku = any(%s) and source_asin is not null"
+            " order by sku, id desc",
+            (shop_id, [r["sku"] for r in rows if r["sku"] not in known]),
+        )
+    }
+    known = said | known
     for r in rows:
         if asin := known.get(r["sku"]):
             conn.execute("update order_lines set source_asin = %s where id = %s", (asin, r["id"]))

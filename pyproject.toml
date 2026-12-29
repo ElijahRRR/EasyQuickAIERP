@@ -66,5 +66,5 @@ exhaustive = false
 [[tool.importlinter.contracts]]
 name = "规则是纯计算，不碰数据库和平台"
 type = "forbidden"
-source_modules = ["server.modules.*.rules"]
+source_modules = ["server.modules.*.rules", "server.modules.orders.judge"]
 forbidden_modules = ["server.core.db", "server.platforms", "psycopg", "httpx"]

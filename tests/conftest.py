@@ -115,4 +115,17 @@ def work(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
 
     with cli._owner() as conn:  # 别的测试剩下的不算
         conn.execute("delete from jobs.procrastinate_jobs")
-    return lambda: asyncio.run(worker.run(wait=False))
+
+    def all_done() -> None:
+        # 一件做完会接着排下一件，可能排到已经收工的那条道上，所以要做到真的没有了
+        left = True
+        while left:
+            asyncio.run(worker.run(wait=False))
+            with cli._owner() as conn:
+                row = conn.execute(
+                    "select exists (select 1 from jobs.procrastinate_jobs where status = 'todo'"
+                    " and (scheduled_at is null or scheduled_at <= now()))"
+                ).fetchone()
+            left = bool(row and row[0])
+
+    return all_done

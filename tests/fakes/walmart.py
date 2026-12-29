@@ -299,7 +299,9 @@ def demo() -> FakeWalmart:
                     status=status,
                     status_at=min(now, at + timedelta(days=min(days, 5))),
                     amount=round(rng.uniform(32, 160), 2),
-                    zip_code=rng.choice(["10001", "75001", "98101", "33101"]),
+                    zip_code="99950"
+                    if k % 29 == 7
+                    else rng.choice(["10001", "75001", "98101", "33101"]),
                     tracking=f"1Z999EXAMPLE{k:06d}" if shipped else None,
                 )
             )
