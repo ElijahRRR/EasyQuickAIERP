@@ -1,0 +1,26 @@
+[project]
+name = "easyquick-erp"
+version = "0.1.0"
+description = "多团队的亚马逊采集、沃尔玛运营和 eBay 运营系统"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20,<2",
+    "cryptography>=51,<52",
+    "fastapi>=0.170,<0.171",
+    "httpx[http2,socks]>=0.29,<0.30",
+    "procrastinate>=3.12,<4",
+    "psycopg[binary,pool]>=3.3,<4",
+    "pwdlib[argon2]>=0.4,<0.5",
+    "pydantic>=2.14,<3",
+    "pydantic-settings>=2,<3",
+    "sqlalchemy>=2.1,<3",
+    "uvicorn[standard]>=0.58,<0.59",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.18,<3",
+    "mypy>=2.5,<3",
+    "pytest>=9.2,<10",
+    "ruff>=0.17,<0.18",
+]
