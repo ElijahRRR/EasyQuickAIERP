@@ -19,14 +19,15 @@
         <ElCard>
           <template #header
             >采购方<small
-              >几个采购方都接的货，按汇率最低的算。到手价是亚马逊价格加运费。</small
+              >几个采购方都接的货，按汇率最低的算。到手成本是亚马逊价格加运费。</small
             ></template
           >
           <div class="scroll">
             <table>
               <thead
                 ><tr
-                  ><th>名字</th><th>接哪种货</th><th>到手价</th><th>汇率</th><th>在用</th><th /></tr
+                  ><th>名字</th><th>接哪种货</th><th>到手成本</th><th>汇率</th><th>在用</th
+                  ><th /></tr
               ></thead>
               <tbody>
                 <tr v-for="(s, i) in draft.suppliers" :key="s.key">
@@ -278,7 +279,7 @@
       const who = s.name.trim() || `第 ${i + 1} 个采购方`
       if (!s.name.trim()) return `${who}还没写名字`
       if (!s.rate) return `${who}还没写汇率`
-      if (s.to != null && s.to < (s.from ?? 0)) return `${who}的到手价，后面的数要比前面大`
+      if (s.to != null && s.to < (s.from ?? 0)) return `${who}的到手成本，后面的数要比前面大`
     }
     const none = NUMBERS.find((n) => draft.value[n.key] == null)
     if (none) return `${none.label}还没填`

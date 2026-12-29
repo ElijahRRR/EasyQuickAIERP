@@ -24,7 +24,7 @@ Channel = Literal["FBA", "FBM"]
 
 
 class Supplier(Model):
-    """采购方：接哪种货、哪一段到手价、按什么汇率算。"""
+    """采购方：接哪种货、哪一段到手成本、按什么汇率算。"""
 
     name: str = Field(min_length=1, max_length=60)
     channel: Channel
@@ -135,7 +135,7 @@ def _plain(v: str | None) -> str:
 
 
 def landed(o: Offer) -> Decimal | None:
-    """到手价 = 单价加运费。选采购方按它，不按单价，也不按沃尔玛卖多少。"""
+    """到手成本 = 单价加运费。选采购方按它，不按单价，也不按沃尔玛卖多少。"""
     return None if o.price is None or o.shipping is None else o.price + o.shipping
 
 
@@ -227,7 +227,7 @@ def judge(line: Line, offer: Offer | None, rules: OrderRules, failed: str | None
         return out("unsure", "no_shipping", "没采到运费，算不出成本，会再采", again=True)
     who = supplier_for(rules, offer.channel, total)
     if who is None:
-        return out("unsure", "no_supplier", f"没有采购方接 {offer.channel}、到手价 ${total} 的货")
+        return out("unsure", "no_supplier", f"没有采购方接 {offer.channel}、到手成本 ${total} 的货")
     basis |= {"supplier": who.name, "rate": who.rate}
     if cap is None or line.qty is None:
         return out("unsure", "no_amount", "订单里没有商品金额或数量，算不出限价")
