@@ -4,6 +4,9 @@ __pycache__/
 .env
 .env.*
 !.env.example
+# 网页的这两个只有端口和地址，没有密钥
+!web/.env
+!web/.env.development
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/

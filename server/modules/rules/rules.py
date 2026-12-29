@@ -82,6 +82,18 @@ LABELS = {
     "item_only": "一个商品只在一家店",
     "review": "机审拿不准的由用户看",
 }
+UNITS = {
+    "days": " 天",
+    "stock_max": " 件",
+    "live_max": " 个",
+    "list_max": " 个",
+    "off_max": " 个",
+    "gmv": " 美元",
+    "orders": " 单",
+    "rest_rate": "%",
+    "stock_min": " 件",
+    "oos_days": " 天",
+}
 
 
 def check(rule: HaulRule, channels: list[Channel]) -> None:
@@ -117,20 +129,20 @@ def changes(old: HaulRule, new: HaulRule) -> list[str]:
         if name == "bands":
             before = {(x.channel, x.from_, x.to): x for x in a}
             after = {(x.channel, x.from_, x.to): x for x in b}
-            out += [f"删掉 {before[k].label}" for k in before.keys() - after.keys()]
+            out += [f"删掉 {before[k].label}" for k in before if k not in after]
             out += [
-                f"加上 {after[k].label}，倍率 {after[k].rate}%"
-                for k in after.keys() - before.keys()
+                f"加上 {after[k].label}，倍率 {after[k].rate}%" for k in after if k not in before
             ]
             out += [
                 f"{after[k].label} 的倍率从 {before[k].rate}% 改成 {after[k].rate}%"
-                for k in before.keys() & after.keys()
-                if before[k].rate != after[k].rate
+                for k in after
+                if k in before and before[k].rate != after[k].rate
             ]
         elif isinstance(b, bool):
             out.append(f"{'打开' if b else '关闭'}“{label}”")
         else:
-            out.append(f"{label}从 {'没填' if a is None else a} 改成 {'没填' if b is None else b}")
+            was, now = ("没填" if v is None else f"{v}{UNITS[name]}" for v in (a, b))
+            out.append(f"{label}从 {was} 改成 {now}")
     return out
 
 

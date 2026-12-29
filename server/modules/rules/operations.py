@@ -5,9 +5,9 @@ from psycopg.types.json import Jsonb
 
 from server.core import db, oplog
 from server.core.actor import Actor
-from server.core.errors import Conflict, NotFound, UserError
-from server.core.permissions import read_scope, require
-from server.modules.rules import rules
+from server.core.errors import Conflict, UserError
+from server.core.permissions import require
+from server.modules.rules import rules, service
 from server.modules.rules.rules import Channel, HaulRule
 
 
@@ -54,11 +54,7 @@ def insert(conn: db.Conn, actor: Actor, team_id: int, name: str, rule: HaulRule)
 
 def save(actor: Actor, rule_id: int, name: str, rule: HaulRule, version: int) -> None:
     """version 是页面打开时看到的版本。别人先改过就不让存，免得把别人改的盖掉。"""
-    with db.tx(read_scope(actor)) as conn:
-        found = conn.execute("select team_id from haul_rules where id = %s", (rule_id,)).fetchone()
-    if found is None:
-        raise NotFound("没找到这套搬砖规则")
-    team_id = int(found["team_id"])
+    team_id = service.team_of(actor, rule_id)
     require(actor, "rules.haul", team_id)
     rules.check(rule, _channels(rule))
     try:
@@ -92,3 +88,28 @@ def save(actor: Actor, rule_id: int, name: str, rule: HaulRule, version: int) ->
             )
     except UniqueViolation as e:
         raise Conflict("name_taken", f"已经有一套叫“{name}”", field="name") from e
+
+
+def remove(actor: Actor, rule_id: int) -> None:
+    """删掉没有店在用的一套。有店在用就不让删：删了那些店就没有定价了。"""
+    team_id = service.team_of(actor, rule_id)
+    require(actor, "rules.haul", team_id)
+    with db.tx(db.team(team_id)) as conn:
+        # 锁住这一套。正要选用它的店会等在外键上，然后发现它没了
+        old = conn.execute(
+            "select name, body from haul_rules where id = %s for update", (rule_id,)
+        ).fetchone()
+        if old is None:
+            return
+        if service.users(conn, rule_id):
+            raise Conflict("in_use", "还有店在用这一套，先给它们换一套再删")
+        conn.execute("delete from haul_rules where id = %s", (rule_id,))
+        oplog.record(
+            conn,
+            actor,
+            team_id=team_id,
+            action="rules.haul",
+            target=("haul_rule", rule_id),
+            summary=f"删掉搬砖规则“{old['name']}”",
+            before=old["body"],
+        )

@@ -10,10 +10,20 @@ python_ready() {
   uv sync --quiet
 }
 
+# 装网页要用的包。锁文件变了才重装
+web_packages() {
+  local stamp=web/node_modules/.installed
+  if [ ! -f "$stamp" ] || [ web/pnpm-lock.yaml -nt "$stamp" ]; then
+    echo "正在装网页要用的包……"
+    (cd web && npx --yes pnpm@10 install --frozen-lockfile --silent)
+    touch "$stamp"
+  fi
+}
+
 web_ready() {
   [ -d web ] || return 0
   need npm "brew install node"
-  [ -d web/node_modules ] || (cd web && npm ci --no-fund --no-audit)
+  web_packages
   if [ ! -d web/dist ] || [ -n "$(find web/src web/index.html web/package.json -newer web/dist/index.html -print -quit)" ]; then
     echo "正在打包网页……"
     (cd web && npm run build)
@@ -50,7 +60,7 @@ case "${1:-}" in
     uv run mypy
     uv run lint-imports
     uv run pytest
-    if [ -d web ]; then (cd web && npm run check); fi
+    if [ -d web ]; then web_packages; (cd web && npm run check); fi
     ;;
   *)
     cat <<'TXT'

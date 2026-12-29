@@ -63,7 +63,7 @@ def session(team_id: int, shop_id: int) -> Iterator[Walmart]:
         ).fetchone()
         access = service.access(conn, shop_id)
     if row is None or row["status"] != "active":
-        raise RunStopped("店铺已经暂停，没有做")
+        raise RunStopped("店铺已经停用，没有做")
     if access is None:
         raise RunFailed("key", "这家店还没填凭证")
     try:

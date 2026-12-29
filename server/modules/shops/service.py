@@ -152,11 +152,13 @@ def active() -> list[tuple[int, int]]:
     return [(r["team_id"], r["id"]) for r in rows]
 
 
-def rule_parts(conn: Conn, shop_id: int) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """这家店用的那套规则，和它单独改的几项。"""
+def rule_parts(
+    conn: Conn, shop_id: int
+) -> tuple[int | None, dict[str, Any] | None, dict[str, Any]]:
+    """这家店用哪一套、那一套的内容，和它单独改的几项。"""
     row = conn.execute(
-        "select h.body, r.own from shop_rules r left join haul_rules h on h.id = r.rule_id"
-        " where r.shop_id = %s",
+        "select r.rule_id, h.body, r.own from shop_rules r"
+        " left join haul_rules h on h.id = r.rule_id where r.shop_id = %s",
         (shop_id,),
     ).fetchone()
-    return (row["body"], row["own"]) if row else (None, {})
+    return (row["rule_id"], row["body"], row["own"]) if row else (None, None, {})

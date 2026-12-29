@@ -1,0 +1,8 @@
+node_modules
+dist
+*.local
+
+# 打包时自动生成，类型检查和 eslint 要用
+src/types/import/auto-imports.d.ts
+src/types/import/components.d.ts
+.auto-import.json

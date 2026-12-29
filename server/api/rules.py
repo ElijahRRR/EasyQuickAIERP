@@ -39,6 +39,12 @@ class Created(Model):
     id: int
 
 
+class History(Model):
+    at: datetime
+    who: str
+    what: str
+
+
 @router.get("/haul-rules")
 def list_rules(actor: Me, team_id: int | None = Query(None, alias="teamId")) -> list[Rule]:
     return [Rule(**r) for r in service.listing(actor, team_id)]
@@ -53,3 +59,13 @@ def create_rule(form: NewRule, actor: Me) -> Created:
 @router.put("/haul-rules/{rule_id}", status_code=204)
 def save_rule(rule_id: int, form: SaveRule, actor: Me) -> None:
     operations.save(actor, rule_id, form.name, form.body, form.version)
+
+
+@router.delete("/haul-rules/{rule_id}", status_code=204)
+def remove_rule(rule_id: int, actor: Me) -> None:
+    operations.remove(actor, rule_id)
+
+
+@router.get("/haul-rules/{rule_id}/history")
+def rule_history(rule_id: int, actor: Me) -> list[History]:
+    return [History(**h) for h in service.history(actor, rule_id)]

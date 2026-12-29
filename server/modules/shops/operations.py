@@ -158,11 +158,14 @@ def change_link(actor: Actor, shop_id: int, form: LinkForm) -> link.LinkResult:
     with db.tx(db.team(team_id)) as conn:
         shop = service.lock(conn, shop_id)
         _same_shop(shop, result)
+        old = _via(conn, shop["proxy_id"])
         _save_link(conn, team_id, shop_id, form)
         _save_result(conn, team_id, shop_id, result)
-        what = "换了凭证" if form.client_id else "没换凭证"
-        via = f"走代理 {form.proxy.host or '已存的'}" if form.proxy else "直连"
-        _log(conn, actor, team_id, shop_id, "shops.link", f"{what}，{via}，连接测试通过")
+        new = _via(conn, service.lock(conn, shop_id)["proxy_id"])
+        said = ["换了一份新的凭证"] if form.client_id else []
+        said += [f"从{old}换成{new}"] if old != new else []
+        if said:
+            _log(conn, actor, team_id, shop_id, "shops.link", f"{'，'.join(said)}，连接测试通过")
     return result
 
 
@@ -173,8 +176,8 @@ def set_plan(actor: Actor, shop_id: int, form: PlanForm) -> None:
     try:
         with db.tx(db.team(team_id)) as conn:
             shop = service.lock(conn, shop_id)
-            old_body, old_own = service.rule_parts(conn, shop_id)
-            template = rule_service.body_of(conn, form.rule_id) if form.rule_id else None
+            old_id, old_body, old_own = service.rule_parts(conn, shop_id)
+            name, template = rule_service.get(conn, form.rule_id) if form.rule_id else ("", None)
             channels = rules.channels(form.modes)
             own, rule_id = _own(template, form.own), form.rule_id
             if channels:
@@ -196,7 +199,13 @@ def set_plan(actor: Actor, shop_id: int, form: PlanForm) -> None:
             said = _plan_changes(shop, form)
             if channels:
                 before = haul.merge(old_body, old_own)
-                said += haul.changes(before, haul.merge(template, _own(template, form.own)))
+                if form.rule_id and form.rule_id != old_id:
+                    # 换了一套：说换成哪一套，再说另外单独改了什么
+                    said.append(f"搬砖规则用“{name}”")
+                    before = haul.merge(template, {})
+                said += haul.changes(before, rule)
+                if form.save_as:
+                    said.append(f"把这一套存成“{form.save_as}”")
             if said:
                 _log(conn, actor, team_id, shop_id, "shops.plan", "；".join(said))
     except UniqueViolation as e:
@@ -252,12 +261,12 @@ def pull_now(actor: Actor, shop_id: int) -> dict[str, Any]:
 
 
 def pause(actor: Actor, shop_id: int) -> None:
-    _switch(actor, shop_id, "active", "paused", "shops.pause", "暂停店铺")
+    _switch(actor, shop_id, "active", "paused", "shops.pause", "停用店铺")
 
 
 def resume(actor: Actor, shop_id: int) -> None:
     """恢复以后马上补拉一次。"""
-    team_id = _switch(actor, shop_id, "paused", "active", "shops.resume", "恢复店铺")
+    team_id = _switch(actor, shop_id, "paused", "active", "shops.resume", "重新启用店铺")
     with db.tx(db.team(team_id)) as conn:
         service.lock(conn, shop_id)
         _start_pulls(conn, actor, team_id, shop_id)
@@ -328,6 +337,15 @@ def _save_proxy(conn: Conn, team_id: int, form: ProxyForm) -> int:
     ).fetchone()
     assert row is not None
     return int(row["id"])
+
+
+def _via(conn: Conn, proxy_id: int | None) -> str:
+    """怎么连，写进操作记录。账号密码不写。"""
+    if proxy_id is None:
+        return "直连"
+    p = conn.execute("select kind, host, port from proxies where id = %s", (proxy_id,)).fetchone()
+    assert p is not None
+    return f"代理 {p['host']}:{p['port']}"
 
 
 def _preview(conn: Conn, shop_id: int, form: LinkForm) -> Access:

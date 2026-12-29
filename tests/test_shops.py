@@ -300,7 +300,7 @@ def test_plan_template_and_own_changes(one: Team) -> None:
         url, json={"modes": ["haul_fba"], "ruleId": s["ruleId"], "own": {"days": 7}}
     ).json()
     assert s["ruleOwn"] == {"days": 7}
-    assert "配送时长从 5 改成 7" in s["history"][0]["what"]
+    assert s["history"][0]["what"] == "大类目改成不限；配送时长从 5 天 改成 7 天"
 
     rule = next(r for r in one.admin.get("/api/haul-rules").json() if r["id"] == s["ruleId"])
     save = {"name": "常用", "body": rule["body"] | {"stockMax": 5}, "version": rule["version"]}
@@ -308,6 +308,46 @@ def test_plan_template_and_own_changes(one: Team) -> None:
     # 别人先改过了：不能盖掉
     late = one.admin.put(f"/api/haul-rules/{rule['id']}", json=save)
     assert late.status_code == 409
+
+
+def test_rule_in_use_cannot_be_deleted(one: Team, two: Team) -> None:
+    body = RULE | {"days": 5}
+    made = one.admin.post("/api/haul-rules", json={"name": "旧的一套", "body": body}).json()["id"]
+    url = f"/api/haul-rules/{made}"
+    shop = create(one.admin)
+    plan = f"/api/shops/{shop['id']}/plan"
+    assert one.admin.put(plan, json={"modes": ["haul_fba"], "ruleId": made}).status_code == 200
+    assert one.admin.delete(url).json()["code"] == "in_use"
+
+    # 换掉以后才能删。别的团队和成员都删不了
+    other = one.admin.post("/api/haul-rules", json={"name": "新的一套", "body": body}).json()["id"]
+    s = one.admin.put(plan, json={"modes": ["haul_fba"], "ruleId": other}).json()
+    assert s["history"][0]["what"] == "搬砖规则用“新的一套”"
+    assert two.admin.delete(url).status_code == 404
+    assert two.admin.get(f"{url}/history").status_code == 404
+    assert one.member.delete(url).status_code == 403
+    assert one.admin.get(f"{url}/history").json()[0]["what"] == "新写一套搬砖规则“旧的一套”"
+    assert one.admin.delete(url).status_code == 204
+    assert made not in [r["id"] for r in one.admin.get("/api/haul-rules").json()]
+
+
+def test_change_of_proxy_is_written_down(one: Team, shop: FakeShop) -> None:
+    url = f"/api/shops/{enabled(one.admin)['id']}"
+
+    def said() -> list[str]:
+        assert one.admin.get(url).json()["linkState"] == "ok"
+        return [h["what"] for h in one.admin.get(url).json()["history"] if "换" in h["what"]]
+
+    proxy = {"kind": "http", "host": "203.0.113.1", "port": 8080}
+    assert one.admin.post(f"{url}/link", json={"proxy": proxy}).json()["ok"]
+    assert said() == ["从直连换成代理 203.0.113.1:8080，连接测试通过"]
+    # 什么都没换，就不记
+    same = {"id": one.admin.get(url).json()["proxy"]["id"]}
+    assert one.admin.post(f"{url}/link", json={"proxy": same}).json()["ok"]
+    assert len(said()) == 1
+    # 只换凭证，代理没动
+    assert one.admin.post(f"{url}/link", json=LINK | {"proxy": same}).json()["ok"]
+    assert said()[0] == "换了一份新的凭证，连接测试通过"
 
 
 def test_must_sign_in_and_come_from_our_page(one: Team) -> None:

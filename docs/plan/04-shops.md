@@ -87,9 +87,9 @@
 
 新见到的 SKU，货源先写“不知道”。旧系统发的 SKU，迁移时按它的登记簿认。不按 SKU 长得像不像 ASIN 去猜。
 
-## 暂停和解绑
+## 停用和解绑
 
-暂停：不再拉数据，不再做任何事，历史都在，随时恢复。
+停用：不再拉数据，不再做任何事，历史都在，随时恢复。
 解绑：删掉凭证，历史留着，店铺内部编号不变。以后同一家店再登记，接回原来的历史。
 
 ## 接口
@@ -102,6 +102,7 @@
 | `GET /api/shops`、`GET /api/shops/{id}` | 列表、详情，带最近一次拉取的进度 |
 | `POST /api/shops/{id}/link` | 换凭证或代理 |
 | `POST /api/shops/{id}/pull` | 现在就拉一次 |
-| `POST /api/shops/{id}/pause`、`/resume` | 暂停、恢复 |
+| `POST /api/shops/{id}/pause`、`/resume` | 停用、重新启用 |
 | `PUT /api/shops/{id}/plan` | 改经营规则 |
-| `GET/POST /api/haul-rules` | 搬砖规则模板 |
+| `GET/POST /api/haul-rules`、`PUT/DELETE /api/haul-rules/{id}` | 搬砖规则：列表、新建、保存、删掉没有店在用的 |
+| `GET /api/haul-rules/{id}/history` | 谁改过这一套 |

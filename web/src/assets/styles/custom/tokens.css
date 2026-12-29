@@ -1,0 +1,38 @@
+/* 运营系统设计系统 — generated from tokens.json */
+:root, [data-theme="light"] {
+  --primary: #5d87ff;
+  --primary-soft: #eef3ff;
+  --page: #fafbfc;
+  --card: #ffffff;
+  --panel: #f9fafb;
+  --card-line: #00000014;
+  --line: #ebeef5;
+  --control-line: #dcdfe6;
+  --title: #323251;
+  --body: #4d5875;
+  --muted: #7987a1;
+  --ok: #13deb9;
+  --ok-soft: #e7fcf8;
+  --warn: #ffae1f;
+  --warn-soft: #fff7e9;
+  --bad: #ff4d4f;
+  --bad-soft: #ffeded;
+  --idle: #909399;
+  --idle-soft: #f4f4f5;
+}
+:root {
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --radius-tag: 4px;
+  --radius-button: 6px;
+  --radius-card: 8px;
+  --radius-dialog: 12px;
+  --text-page: 18px;
+  --text-block: 14px;
+  --text-main: 13px;
+  --text-sub: 12px;
+  --control: 30px;
+  --font-sans: ui-sans-serif, system-ui, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+}

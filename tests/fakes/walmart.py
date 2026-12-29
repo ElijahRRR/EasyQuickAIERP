@@ -5,6 +5,7 @@
 列表里有的下单时间是错的、超过一万单直接报错。
 """
 
+import asyncio
 import base64
 import json
 import random
@@ -311,6 +312,7 @@ async def site(scope: Any, receive: Any, send: Any, fake: FakeWalmart) -> None:
     """当成一个小网站开着，给演示用。"""
     if scope["type"] != "http":
         return
+    await asyncio.sleep(0.3)  # 真的沃尔玛也不是马上回话，留点时间看进度
     status, headers, body = fake.answer(
         scope["method"],
         scope["path"],
