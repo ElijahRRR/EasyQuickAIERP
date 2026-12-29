@@ -256,7 +256,8 @@ create policy shops_write on app.shops for all
 ## 在 Mac 上跑
 
 ```bash
-brew install postgresql@18 uv pnpm   # 只装一次
+brew install postgresql@18 uv node   # 只装一次
+brew services start postgresql@18    # 开机自动启动
 ./dev setup                          # 建库、生成密钥、建你的账号
 ./dev start                          # 启动接口、后台、网页
 ./dev demo                           # 放一套虚构的数据，接到假的沃尔玛

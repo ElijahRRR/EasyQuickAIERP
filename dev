@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Homebrew 装的 PostgreSQL 18 不一定放进了命令路径，这里补上
+for dir in /opt/homebrew/opt/postgresql@18/bin /usr/local/opt/postgresql@18/bin; do
+  if [ -d "$dir" ]; then PATH="$dir:$PATH"; fi
+done
+
 need() { command -v "$1" >/dev/null || { echo "还没装 $1，先运行：$2"; exit 1; }; }
 
 python_ready() {
