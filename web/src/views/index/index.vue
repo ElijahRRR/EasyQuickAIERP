@@ -21,7 +21,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTodoBadge } from '@/hooks/core/useTodoBadge'
+
   defineOptions({ name: 'AppLayout' })
+  useTodoBadge()
 </script>
 
 <style lang="scss" scoped>

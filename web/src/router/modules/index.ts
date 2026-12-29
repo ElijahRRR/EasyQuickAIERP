@@ -6,6 +6,33 @@ import type { AppRouteRecord } from '@/types/router'
  */
 export const routeModules: AppRouteRecord[] = [
   {
+    path: '/orders',
+    name: 'Orders',
+    component: '/index/index',
+    meta: { title: '订单', icon: 'ri:file-list-3-line' },
+    children: [
+      {
+        path: 'review',
+        name: 'OrdersReview',
+        component: '/orders/review',
+        meta: { title: '待审订单', keepAlive: true }
+      },
+      {
+        path: 'list',
+        name: 'OrdersList',
+        component: '/orders/list',
+        meta: { title: '订单列表', keepAlive: true }
+      },
+      // 从待审订单右上角进来，不在菜单里显示
+      {
+        path: 'settings',
+        name: 'OrderSettings',
+        component: '/orders/settings',
+        meta: { title: '审核设置', isHide: true, activePath: '/orders/review' }
+      }
+    ]
+  },
+  {
     path: '/shops',
     name: 'Shops',
     component: '/index/index',

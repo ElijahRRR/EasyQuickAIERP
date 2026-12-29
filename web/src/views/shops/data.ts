@@ -2,6 +2,7 @@
 import type { HaulRule } from '@/api/rules'
 import type { LinkState, PlanForm, Proxy, Shop, ShopMode } from '@/api/shops'
 import type { Status } from '@/components/business/status-tag/statuses'
+import { when } from '@/utils/when'
 import {
   AMOUNTS,
   WALMART_MAX,
@@ -53,6 +54,8 @@ export const proxyText = (p: Pick<Proxy, 'kind' | 'host' | 'port'> | null) =>
 
 const going = (state?: string) => state === 'queued' || state === 'running'
 /** 正在拉历史订单或在线商品 */
+/** 第一次拉历史订单还没拉完，订单还在变多 */
+export const isPullingOrders = (s: Shop) => going(s.runs.orders?.state)
 export const isPulling = (s: Shop) => going(s.runs.orders?.state) || going(s.runs.listings?.state)
 
 /* ── 经营规则 ────────────────────────────── */
@@ -173,4 +176,16 @@ export const todoOf = (s: Shop): string => {
   if (bad) return `没拉完：${bad.reason}`
   if (s.ordersProblem) return `订单没更新：${s.ordersProblem}`
   return s.modes.length ? '' : '还没填经营规则'
+}
+
+/** 订单更新到几点、哪几家店没更新。显示订单的页面都用它 */
+export const freshOf = (shops: Shop[]) => {
+  const on = shops.filter((s) => s.status === 'active' && s.ordersSyncedTo)
+  if (!on.length) return undefined
+  const last = on.map((s) => s.ordersSyncedTo!).sort()
+  return {
+    at: when(last.at(-1)),
+    every: '每 10 分钟拉一次订单',
+    missing: on.filter((s) => s.ordersProblem).map((s) => s.name)
+  }
 }

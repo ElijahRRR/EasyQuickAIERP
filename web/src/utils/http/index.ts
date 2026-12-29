@@ -22,7 +22,12 @@ export interface RequestOptions {
   requestId?: string
 }
 
-const client = axios.create({ baseURL: import.meta.env.VITE_API_URL, timeout: 15000 })
+const client = axios.create({
+  baseURL: import.meta.env.VITE_API_URL,
+  timeout: 15000,
+  // 几个值的写成 shop=1&shop=2，后台认这种
+  paramsSerializer: { indexes: null }
+})
 let leaving = false
 
 async function send<T>(method: string, url: string, o: RequestOptions = {}): Promise<T> {

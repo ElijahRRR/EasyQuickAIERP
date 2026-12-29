@@ -21,7 +21,11 @@
         label-width="110"
       >
         <ElDescriptionsItem v-for="i in s.items" :key="i.label" :label="i.label">
-          <span :class="i.tone && `is-${i.tone}`">{{ i.value }}</span>
+          <CopyText v-if="i.copy && i.value" :value="String(i.value)" />
+          <ElLink v-else-if="i.href" type="primary" :href="i.href" target="_blank">{{
+            i.value
+          }}</ElLink>
+          <span v-else :class="i.tone && `is-${i.tone}`">{{ i.value }}</span>
         </ElDescriptionsItem>
       </ElDescriptions>
       <HistoryList v-if="history?.length" :items="history" />
@@ -33,13 +37,22 @@
 </template>
 
 <script setup lang="ts">
+  import CopyText from '../copy-text/index.vue'
   import HistoryList, { type HistoryItem } from '../history-list/index.vue'
 
   defineOptions({ name: 'DetailDrawer' })
 
   export interface DetailSection {
     title: string
-    items: { label: string; value: string | number; tone?: 'good' | 'bad' | 'muted' }[]
+    items: {
+      label: string
+      value: string | number
+      tone?: 'good' | 'bad' | 'muted'
+      /** 点一下就复制 */
+      copy?: boolean
+      /** 点了在新页打开 */
+      href?: string
+    }[]
   }
   withDefaults(
     defineProps<{

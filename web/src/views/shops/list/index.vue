@@ -77,7 +77,7 @@
   import { usePoll } from '@/hooks/core/usePoll'
   import { useScopeStore } from '@/store/modules/scope'
   import { when } from '@/utils/when'
-  import { isPulling, linkOf, modesOf, num, planText, statusOf, todoOf } from '../data'
+  import { freshOf, isPulling, linkOf, modesOf, num, planText, statusOf, todoOf } from '../data'
 
   defineOptions({ name: 'ShopsList' })
   const router = useRouter()
@@ -165,16 +165,7 @@
     const n = shops.value.filter(todoOf).length
     return n ? `${n} 家店要处理，其余正常。` : `${shops.value.length} 家店都正常。`
   })
-  const fresh = computed(() => {
-    const on = shops.value.filter((s) => s.status === 'active' && s.ordersSyncedTo)
-    if (!on.length) return undefined
-    const last = on.map((s) => s.ordersSyncedTo!).sort()
-    return {
-      at: when(last.at(-1)),
-      every: '每 10 分钟拉一次订单',
-      missing: on.filter((s) => s.ordersProblem).map((s) => s.name)
-    }
-  })
+  const fresh = computed(() => freshOf(shops.value))
 </script>
 
 <style scoped>
