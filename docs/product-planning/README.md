@@ -1,3 +1,5 @@
+> **旧方案，只当参考。** 2026-12-29 起以 [docs/plan](../plan/README.md) 为准，哪些沿用、哪些不用见 [08-old-plan.md](../plan/08-old-plan.md)。
+
 # EasyQuickAIERP 产品规划
 
 > 当前交付：V1 范围与分期提案 v0.1 · 2026-10-22  

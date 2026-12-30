@@ -1,0 +1,70 @@
+[project]
+name = "easyquick-erp"
+version = "0.1.0"
+description = "多团队的亚马逊采集、沃尔玛运营和 eBay 运营系统"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20,<2",
+    "cryptography>=51,<52",
+    "fastapi>=0.170,<0.171",
+    "httpx[http2,socks]>=0.29,<0.30",
+    "procrastinate>=3.12,<4",
+    "psycopg[binary,pool]>=3.3,<4",
+    "pwdlib[argon2]>=0.4,<0.5",
+    "pydantic>=2.14,<3",
+    "pydantic-settings>=2,<3",
+    "sqlalchemy>=2.1,<3",
+    "uvicorn[standard]>=0.58,<0.59",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.18,<3",
+    "mypy>=2.5,<3",
+    "pytest>=9.2,<10",
+    "ruff>=0.17,<0.18",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PT", "S", "DTZ", "T20"]
+# 中文标点不是写错；测试里用 assert；SQL 拼的都是写死的表名和列名
+ignore = ["RUF001", "RUF002", "RUF003", "S101", "S608", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S107"]
+"server/cli.py" = ["T20"]
+"tests/demo.py" = ["T20", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["server"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+pythonpath = ["."]
+
+[tool.importlinter]
+root_package = "server"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "只能从上往下引用"
+type = "layers"
+layers = ["server.app", "server.api | server.jobs", "server.modules", "server.platforms", "server.core"]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "规则是纯计算，不碰数据库和平台"
+type = "forbidden"
+source_modules = ["server.modules.*.rules", "server.modules.orders.judge"]
+forbidden_modules = ["server.core.db", "server.platforms", "psycopg", "httpx"]

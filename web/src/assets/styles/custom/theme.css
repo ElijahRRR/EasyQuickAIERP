@@ -1,0 +1,75 @@
+/* 把 tokens.css 接到模板和 Element Plus 上。改颜色只改 tokens.css；主色还要同时改 src/config/index.ts 的 systemMainColor 第一个 */
+html:root {
+  --art-gray-900: var(--title);
+  --art-gray-700: var(--body);
+  --art-gray-600: var(--muted);
+  --art-gray-100: var(--panel);
+  --default-bg-color: var(--page);
+  --default-box-color: var(--card);
+  --art-card-border: var(--card-line);
+  --el-color-success: var(--ok);
+  --el-color-success-light-9: var(--ok-soft);
+  --el-color-warning: var(--warn);
+  --el-color-warning-light-9: var(--warn-soft);
+  --el-color-danger: var(--bad);
+  --el-color-danger-light-9: var(--bad-soft);
+  --el-color-error: var(--bad);
+  --el-color-error-light-9: var(--bad-soft);
+  --el-color-info: var(--idle);
+  --el-color-info-light-9: var(--idle-soft);
+  --el-border-color: var(--control-line);
+  --el-border-color-lighter: var(--line);
+  --el-text-color-secondary: var(--idle);
+  --el-font-size-base: var(--text-main);
+  --el-component-custom-height: var(--control) !important;
+}
+
+/* 紧凑：一屏多看几行。表格右上角的“表格大小”可以自己调松。前面的 html 是为了盖过按需加载的组件样式 */
+html .el-table .cell { padding: 0 10px; line-height: 20px; }
+html .el-table--default .el-table__cell { padding: 6px 0; }
+html .el-tabs { --el-tabs-header-height: 34px; }
+html .el-tabs__item { padding: 0 14px; }
+html .el-select__wrapper { padding: 4px 10px; font-size: var(--text-main); line-height: 20px; }
+html .el-tag.el-tag--default { height: 20px !important; padding: 0 7px; }
+html .el-card { --el-card-padding: 12px; }
+html .el-card__header { padding: 9px 12px; font-size: var(--text-block); font-weight: 600; color: var(--title); }
+html .el-drawer { --el-drawer-padding-primary: 16px; }
+html .el-drawer__title { font-size: 15px; font-weight: 600; color: var(--title); }
+html .el-descriptions__title { font-size: var(--text-block); }
+html .el-descriptions__header { margin-bottom: 8px; }
+html .el-descriptions__body .el-descriptions__table .el-descriptions__cell { font-size: var(--text-main); line-height: 20px; }
+html .el-descriptions__body .el-descriptions__table.is-bordered .el-descriptions__cell { padding: 5px 10px; }
+html .el-descriptions__body .el-descriptions__table:not(.is-bordered) .el-descriptions__cell { padding-bottom: 6px; }
+html .el-descriptions__body .el-descriptions__table.is-bordered .el-descriptions__label { font-weight: 400; color: var(--muted); }
+html .el-timeline-item { padding-bottom: 12px; }
+html .el-timeline-item__content { font-size: var(--text-main); }
+html .el-timeline-item__timestamp.is-top { padding-top: 2px; margin-bottom: 2px; font-size: var(--text-sub); }
+html .el-alert__title { font-size: var(--text-main); line-height: 20px; }
+html .el-alert .el-alert__description { margin-top: 2px; font-size: var(--text-sub); }
+html .el-form { --el-form-label-font-size: var(--text-main); }
+html .el-pagination.el-pagination--default { --el-pagination-button-width: 26px !important; --el-pagination-font-size: var(--text-sub); }
+html .el-pager li { min-width: 26px; padding: 0 7px !important; }
+
+/* 表格里每格的写法：第一行主要内容，下面是补充，最多三行 */
+.cell-title { display: block; max-width: 100%; padding: 0; overflow: hidden; font-size: var(--text-main); font-weight: 500; line-height: 19px; color: var(--title); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; background: none; border: 0; }
+.cell-title:hover { color: var(--primary); }
+.cell-line { display: flex; flex-wrap: wrap; align-items: center; margin-top: 1px; font-size: var(--text-sub); font-variant-numeric: tabular-nums; line-height: 18px; color: var(--muted); }
+.cell-line.is-main { margin-top: 0; font-size: var(--text-main); line-height: 19px; color: var(--title); }
+/* 几项之间有竖线；放不下换行时，行首的竖线被裁掉 */
+.cell-line:has(> span + span) { margin-left: -9px; clip-path: inset(0 0 0 9px); }
+.cell-line:has(> span + span) > span { padding: 0 8px 0 9px; background: linear-gradient(var(--art-gray-300), var(--art-gray-300)) 0 50% / 1px 11px no-repeat; }
+.cell-line b { font-weight: 600; }
+.is-good { color: var(--ok); }
+.is-bad { color: var(--bad); }
+.is-muted { color: var(--muted); }
+
+/* 做完后提示里的“撤销” */
+.undo { padding: 0; margin-left: 12px; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; background: none; border: 0; }
+html .el-segmented { --el-segmented-item-selected-bg-color: var(--card); --el-segmented-item-selected-color: var(--primary); --el-segmented-bg-color: var(--panel); min-height: var(--control); font-size: var(--text-main); }
+html .el-dialog { --el-dialog-padding-primary: 16px; }
+html .el-dialog__header .el-dialog__title { font-size: 15px; font-weight: 600; color: var(--title); }
+html .el-dialog__body { padding: 4px 0 14px !important; }
+html .el-steps--simple { padding: 9px 24px; border-radius: var(--radius-card); }
+html .el-step.is-simple .el-step__title { font-size: var(--text-main); }
+html .el-step.is-simple .el-step__arrow::before, html .el-step.is-simple .el-step__arrow::after { height: 9px; }
+html .el-alert__title.with-description { font-size: var(--text-main); font-weight: 600; }

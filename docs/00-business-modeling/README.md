@@ -1,3 +1,5 @@
+> **旧方案，只当参考。** 2026-12-29 起以 [docs/plan](../plan/README.md) 为准，哪些沿用、哪些不用见 [08-old-plan.md](../plan/08-old-plan.md)。
+
 # EasyQuickAIERP — 阶段 0：业务建模
 
 > 状态：已收口（Baseline v1）  

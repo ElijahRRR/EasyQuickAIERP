@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+# 网页的这两个只有端口和地址，没有密钥
+!web/.env
+!web/.env.development
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.import_linter_cache/
+node_modules/
+dist/
+.DS_Store
+*.log
