@@ -1,0 +1,13 @@
+{
+ "now": {
+  "接口 GET /api/collect/inbox 返回 failed": "integer",
+  "接口 GET /api/collect/inbox 返回 waiting": "integer",
+  "接口 POST /api/collect/parcels 收 body[]": "必填 object",
+  "接口 POST /api/collect/parcels 收 kind": "必填 string",
+  "接口 POST /api/collect/parcels 收 parcel": "必填 uuid",
+  "接口 POST /api/collect/parcels 返回 整个": "boolean"
+ },
+ "old_jobs": [
+  {"task": "collect.clean", "args": {}}
+ ]
+}

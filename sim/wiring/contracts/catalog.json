@@ -1,0 +1,23 @@
+{
+ "now": {
+  "事件 catalog.offers_changed 带 ids": "编号",
+  "接口 GET /api/catalog/products/{product_id} 要 X-Team": "必填 integer",
+  "接口 GET /api/catalog/products/{product_id} 要 product_id": "必填 integer",
+  "接口 GET /api/catalog/products/{product_id} 返回 code": "string",
+  "接口 GET /api/catalog/products/{product_id} 返回 price_cents": "integer|null",
+  "接口 GET /api/catalog/products/{product_id} 返回 product_id": "integer",
+  "接口 GET /api/catalog/products/{product_id} 返回 stock": "integer|null",
+  "接口 GET /api/catalog/products/{product_id} 返回 title": "null|string",
+  "接口 GET /api/catalog/products/{product_id} 返回 整个": "可以是空",
+  "视图 catalog.pub_offers 列 code": "text",
+  "视图 catalog.pub_offers 列 parser": "integer",
+  "视图 catalog.pub_offers 列 price_cents": "integer",
+  "视图 catalog.pub_offers 列 product_id": "bigint",
+  "视图 catalog.pub_offers 列 seen_at": "timestamp with time zone",
+  "视图 catalog.pub_offers 列 stock": "integer",
+  "视图 catalog.pub_offers 列 title": "text"
+ },
+ "old_jobs": [
+  
+ ]
+}

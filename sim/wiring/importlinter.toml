@@ -1,0 +1,58 @@
+# 跑法：uv run lint-imports --config sim/wiring/importlinter.toml
+# 都用通配，加一个模块、加一个平台不用改这里。谁在谁上面写在各模块的登记卡上，由 checks.py 查。
+# 后两条只查直接引用（allow_indirect_imports）：别的模块经过 submit 的 public.py 间接用到 send，是对的。
+# 平台是按名字去找的（find.py），这里看不见。平台自己的文件互相怎么用，由 checks.py 查。
+[tool.importlinter]
+root_package = "sim"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core 不认识任何模块"
+type = "layers"
+containers = ["sim.wiring"]
+layers = ["measure", "run", "checks", "impact | map", "links", "database", "modules", "outside | platforms", "core"]
+broken_contract_guidance = "core 里不许引用 modules。要用到模块里的东西，就让模块在 card.py 上登记，core 按登记去找。"
+
+[[tool.importlinter.contracts]]
+name = "用别的模块，只能引用它的 public.py"
+type = "independence"
+modules = ["sim.wiring.modules.*"]
+ignored_imports = ["sim.wiring.modules.** -> sim.wiring.modules.*.public"]
+unmatched_ignored_imports_alerting = "none"
+broken_contract_guidance = "把要用的函数放进对方的 public.py，再从 public 引用。对方在你上面的，不许引用，改成喊一声让它来听。"
+
+[[tool.importlinter.contracts]]
+name = "模块和模块不许绕成圈"
+type = "acyclic_siblings"
+ancestors = ["sim.wiring.modules"]
+depth = 0
+broken_contract_guidance = "两个模块互相要用，说明有一边方向反了。在下面的那个改成喊一声（events.emit），让上面的自己来听。"
+
+[[tool.importlinter.contracts]]
+name = "规则是纯计算，平台适配只连外面，都不碰数据库"
+type = "forbidden"
+source_modules = ["sim.wiring.modules.*.rules", "sim.wiring.outside", "sim.wiring.platforms"]
+forbidden_modules = ["sim.wiring.core.db", "sim.wiring.core.queue", "sim.wiring.core.events"]
+broken_contract_guidance = "rules.py 只收数字、返回结论。要读数据库的放 service.py，要写的放 operations.py。platforms 和 outside 只收参数、返回对方说了什么。"
+
+[[tool.importlinter.contracts]]
+name = "平台只从 read、send 两个总口进，send 只有 submit 能用"
+type = "forbidden"
+source_modules = ["sim.wiring.modules"]
+forbidden_modules = ["sim.wiring.platforms.*"]
+allowed_imports = [
+  "sim.wiring.modules.** -> sim.wiring.platforms.read",
+  "sim.wiring.modules.submit.** -> sim.wiring.platforms.send",
+]
+allow_indirect_imports = true
+broken_contract_guidance = "只看的，写 platforms.read.of(平台).函数名。会改店铺的，调 submit.public.put 由它去交，绕过它就没有账本、总闸和每天上限了。不许点名哪一家平台的文件。"
+
+[[tool.importlinter.contracts]]
+name = "连外面只有两处：各家平台的 client.py，和 outside"
+type = "forbidden"
+source_modules = ["sim.wiring.core", "sim.wiring.modules", "sim.wiring.platforms"]
+# urllib.request 也不行。引用检查分不出它和 urllib.parse，由 checks.py 查
+forbidden_modules = ["httpx", "requests", "curl_cffi", "aiohttp", "urllib3", "http", "socket"]
+allowed_imports = ["sim.wiring.platforms.*.client -> *"]
+allow_indirect_imports = true
+broken_contract_guidance = "平台的写进那一家的 client.py。飞书、AI 这些不是平台的，在 outside/ 下面加一个文件夹。"

@@ -1,0 +1,27 @@
+{
+ "now": {
+  "事件 submit.settled 带 ids": "编号",
+  "事件 submit.settled 带 team_id": "编号",
+  "任务 submit.rebuild 收 team_id": "可不给",
+  "任务 submit.send_now 收 ids": "必填",
+  "任务 submit.send_now 收 team_id": "必填",
+  "接口 GET /api/submit/sends 要 X-Team": "必填 integer",
+  "接口 GET /api/submit/sends 要 shop_id": "必填 integer",
+  "接口 GET /api/submit/sends 返回 [].about": "string",
+  "接口 GET /api/submit/sends 返回 [].action": "string",
+  "接口 GET /api/submit/sends 返回 [].id": "integer",
+  "接口 GET /api/submit/sends 返回 [].receipt": "null|string",
+  "接口 GET /api/submit/sends 返回 [].state": "string",
+  "接口 GET /api/submit/sends 返回 [].why": "null|string",
+  "接口 POST /api/submit/sends 收 about": "必填 string",
+  "接口 POST /api/submit/sends 收 action": "必填 string",
+  "接口 POST /api/submit/sends 收 body": "必填 object",
+  "接口 POST /api/submit/sends 收 shop_id": "必填 integer",
+  "接口 POST /api/submit/sends 要 X-Team": "必填 integer",
+  "接口 POST /api/submit/sends 返回 整个": "integer"
+ },
+ "old_jobs": [
+  {"task": "submit.rebuild", "args": {"team_id": 1}},
+  {"task": "submit.send_now", "args": {"team_id": 1, "ids": [1], "_hops": 1}}
+ ]
+}

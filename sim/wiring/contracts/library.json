@@ -1,0 +1,35 @@
+{
+ "now": {
+  "事件 library.products_added 带 ids": "编号",
+  "事件 library.products_added 带 team_id": "编号",
+  "任务 library.on_offers_changed 收 ids": "必填",
+  "任务 library.on_offers_changed 收 team_id": "必填",
+  "任务 library.rebuild 收 team_id": "可不给",
+  "接口 GET /api/library/items 要 X-Team": "必填 integer",
+  "接口 GET /api/library/items 要 least": "可不给 integer",
+  "接口 GET /api/library/items 要 metric": "可不给 null|string",
+  "接口 GET /api/library/items 返回 [].cost_cents": "integer|null",
+  "接口 GET /api/library/items 返回 [].metrics": "object",
+  "接口 GET /api/library/items 返回 [].product_id": "integer",
+  "接口 GET /api/library/items 返回 [].stock": "integer|null",
+  "接口 GET /api/library/items 返回 [].title": "null|string",
+  "接口 GET /api/library/products/{product_id} 要 X-Team": "必填 integer",
+  "接口 GET /api/library/products/{product_id} 要 product_id": "必填 integer",
+  "接口 GET /api/library/products/{product_id} 返回 cost_cents": "integer|null",
+  "接口 GET /api/library/products/{product_id} 返回 metrics": "object",
+  "接口 GET /api/library/products/{product_id} 返回 product_id": "integer",
+  "接口 GET /api/library/products/{product_id} 返回 stock": "integer|null",
+  "接口 GET /api/library/products/{product_id} 返回 title": "null|string",
+  "接口 GET /api/library/products/{product_id} 返回 整个": "可以是空",
+  "接口 POST /api/library/items 收 []": "必填 integer",
+  "接口 POST /api/library/items 要 X-Team": "必填 integer",
+  "接口 POST /api/library/items 返回 整个": "boolean",
+  "视图 library.pub_items 列 product_id": "bigint",
+  "视图 library.pub_items 列 team_id": "bigint"
+ },
+ "old_jobs": [
+  {"task": "library.on_offers_changed", "args": {"team_id": 1, "ids": [1], "_hops": 1}},
+  {"task": "library.rebuild", "args": {}},
+  {"task": "library.rebuild", "args": {"team_id": 1}}
+ ]
+}

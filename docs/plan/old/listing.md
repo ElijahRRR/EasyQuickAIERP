@@ -1,5 +1,7 @@
 # 旧系统盘点：上架和选品
 
+> 库表已经按 15 篇拆成 14 块，这里去处一栏写的都是新名字，准确样子看 [../schema/](../schema/)。旧系统也有叫 `catalog.` 的表：带出处行号、或者写在“旧”那一栏的是旧库的。页面叫什么、点几下，以 [../16-pages.md](../16-pages.md) 为准，这里留着旧叫法只为对得上旧代码。
+
 这一份记旧系统怎么上架、发 SKU 和作废 SKU、管 UPC、拼同款、换 SKU、跟卖、占用品牌、把商品分到店、每周复盘、选品。每条流程写明在新系统里变成什么，每条规则写明在旧代码的哪一行。
 
 主要给第 8 步用，做到那里照着搬。作废 SKU 和 SKU 锁死那几条，第 7 步就要用。第 8 节“搬什么”给第 10、11 步用。
@@ -11,8 +13,9 @@
 - “技能”指 PR164 的 `.agents/skills/walmart-standard-selection/SKILL.md`。
 - 四个词：“载荷”是交给沃尔玛的那份商品内容；“feed”是沃尔玛收的一批提交，有编号；“弃码”是一个 SKU 作废、以后不再用；“撞库”是要用的 UPC 已经被别人占了。
 - PR #164 还在改。**切换前以它最后合并的版本为准，本文数字要重新核一遍。** PR #165 同理。
-- schema.sql 指 [../schema.sql](../schema.sql)，表名以 [../03-database.md](../03-database.md) 第九节为准。
-- “本块”指上架和选品这一块。归别的块的，看那一份：采集 [collect.md](./collect.md)；审核、黑名单、官方规范、大模型调用 [review.md](./review.md)；提交账、停用删除、在线商品同步 [upkeep.md](./upkeep.md)；店铺和店铺规则 [shops.md](./shops.md)；订单和退货 [orders.md](./orders.md)；搬数据和退回 [move.md](./move.md)。
+- schema/ 指 [../schema/](../schema/)，表名以 [../03-database.md](../03-database.md) 第十节为准。
+- 页面的旧叫法对新名字：待上架页，现在叫“上新”；选品页，是“上新”里的“开这一周的选品”；店铺复盘页，在店铺页的“本周”；占用页，是规则页的“品牌和商品归哪家店”；店铺规则页，是规则页的“定价和维护”。
+- “本块”指上架和选品这一块，在新系统里叫 `publish`。“规则那一块”已经并进店铺，写到“规则模块”的地方，就是 `shops`。归别的块的，看那一份：采集 [collect.md](./collect.md)；审核、黑名单、官方规范、大模型调用 [review.md](./review.md)；提交账、停用删除、在线商品同步 [upkeep.md](./upkeep.md)；店铺和店铺规则 [shops.md](./shops.md)；订单和退货 [orders.md](./orders.md)；搬数据和退回 [move.md](./move.md)。
 - 第 6 节的“小步”是这一块自己的先后，和总方案的“第几步”不是一回事。
 
 ---
@@ -31,9 +34,9 @@
 
 “切换前”一列和 [../12-coverage.md](../12-coverage.md) 的“换之前”是一个意思：**必须** = 切换那天没有它就漏事；**可以以后** = 切换后补也不伤店；**不要** = 不做，写了为什么。
 
-新模块起这几个名字（都在 `server/modules/` 下），后面都用它：
+这一块里面再分五小块，都在 `server/modules/publish/` 下面，后面写任务和函数都用它开头：
 
-| 模块 | 管什么 |
+| 小块 | 管什么 |
 |---|---|
 | `skus` | SKU 登记、发码、弃码、UPC、同款组号、改码、停用后等 24 小时 |
 | `upload` | 上架任务、闸、定价、载荷、交给提交账、收回执后的处置 |
@@ -41,7 +44,7 @@
 | `weekly` | 每周复盘、浏览量、过季、产出表、下架计划 |
 | `selection` | 选品轮次、候选台账、供货检查、经营模式检查、预览、执行 |
 
-平台那一层另加：`platforms/walmart/item_payload.py`（载荷和规范一致化，纯函数）、`platforms/walmart/reports.py`（报表）、`platforms/walmart/lookup.py`（目录查询）。
+平台那一层：报表、目录查询是另外的本事，在 `server/platforms/walmart/` 下面各放一个小文件夹（`reports/read.py`、`lookup/read.py`）；交上去放 `server/platforms/walmart/send.py`，只有提交那一块能引用。载荷和规范一致化是纯计算，放 `platforms/walmart/item_payload.py`。
 
 ### 2.1 工作流
 
@@ -49,10 +52,10 @@
 |---|---|---|---|---|
 | `list_new` | 每天 20:00 上架。领任务、过闸、定价、出载荷、领 UPC、按店打包提交 | `upload` 模块。后台任务 `upload.refresh`、`upload.prepare`、`upload.submit`。页面：待上架 | 必须 | `workflows/list_new.py:1-101`，`registry/schedule.py:239` |
 | `match_listing` | 跟卖。拿 UPC 查沃尔玛目录，查到的挂上去 | `upload` 的另一种任务（`kind=match`）。页面：待上架里的“跟卖”筛选 | 可以以后。手动、对拍没做完、旧系统只许空跑 | `workflows/match_listing.py:109-114`，`registry/schedule.py:47-48`，`docs/plan.md:63` |
-| `upc_sync` | 把飞书 UPC 池的新号收进库，状态写回去，报余量 | 不再要同步。待上架页顶上“加 UPC”，直接写 `app.upcs` | 必须（换成页面） | `workflows/upc_sync.py:1-20` |
+| `upc_sync` | 把飞书 UPC 池的新号收进库，状态写回去，报余量 | 不再要同步。待上架页顶上“加 UPC”，直接写 `listings.upcs` | 必须（换成页面） | `workflows/upc_sync.py:1-20` |
 | `variant_probe` | 只读排查：一族同款为什么没拼成组 | 上架任务详情里的“为什么没成组”，三样都写：采到的维度、系统怎么对、这个类目允许什么 | 可以以后。预览里必须有退单品的原因，见规则 K8 | `workflows/variant_probe.py:1-26` |
 | `sku_migrate` | 手动把旧 SKU 换成 12 位新码，一批一批看结果 | `skus.change_codes`。页面：店铺详情里的“换 SKU” | 过程和台账必须能接住，发新批可以以后 | `workflows/sku_migrate.py:222-259`，`registry/schedule.py:37-44` |
-| `sku_locked_heal` | 手动。SKU 被旧 UPC 锁死的：停用旧的，等 24 小时，弃码，换新码新号重上 | 新系统自动做。写一条 `app.removals`（来源 `sku_locked`，动作停用），满 24 小时由 [upkeep.md](./upkeep.md) 的 `removals.unlock` 调 `skus` 的换码函数，排重新上架。待上架页有“SKU 锁死”一组，看得到等到几点；停用没成、转给人的，有“换码重上”按钮 | 必须。它是四个弃码点之一 | `workflows/sku_locked_heal.py:1-45`，`registry/schedule.py:26` |
+| `sku_locked_heal` | 手动。SKU 被旧 UPC 锁死的：停用旧的，等 24 小时，弃码，换新码新号重上 | 新系统自动做。写一条 `submit.removals`（来源 `sku_locked`，动作停用），满 24 小时由 [upkeep.md](./upkeep.md) 的 `removals.unlock` 调 `skus` 的换码函数，排重新上架。待上架页有“SKU 锁死”一组，看得到等到几点；停用没成、转给人的，有“换码重上”按钮 | 必须。它是四个弃码点之一 | `workflows/sku_locked_heal.py:1-45`，`registry/schedule.py:26` |
 | `alloc_plan` 全库用法 | 从全部过审商品里挑，发给有缺口的店 | `placing.run`，范围选“全部过审的” | 必须（引擎只有一个，四种范围） | `PR164 workflows/alloc_plan.py:1-24` |
 | `alloc_plan -p from_sheet=1` | 只分产品分配表上点名的商品 | 同一个引擎，范围选“点名的这一列”。商品库里多选也走它 | 必须 | `services/alloc_sheet.py:1-20` |
 | `alloc_plan -p from_csv=` | 已经定好店的清单，只登记占用 | 同一个引擎，范围选“店和商品都定好了”。选品执行走它 | 必须 | `PR164 workflows/alloc_plan.py:1952` |
@@ -64,7 +67,7 @@
 | `alloc_backfill` | 一次性：把在架商品回填成占用 | 搬家脚本的一步，不做成功能 | 不要。旧系统已回填过，占用台账从旧库搬一次就行 | `workflows/alloc_backfill.py:73-76` |
 | `claim_audit` | 只读：哪些占用占着却已经卖不了，建议释放 | 占用页的“建议释放”标签页 | 可以以后 | `workflows/claim_audit.py` |
 | `store_release` | 释放占用的唯一出口：整店、按品牌、按商品、按清单、已终止的店 | `placing.release`，占用页按钮，先预览再确认 | 必须。没有它占用只进不出 | `workflows/store_release.py:1-60` |
-| `retire_push` | 把下架清单追加进停用删除表 | 下架计划确认时，直接写进待删清单 `app.removals`，带上 `week`。没有单独一步 | 必须（并进下架计划） | `workflows/retire_push.py:20-40,70-98` |
+| `retire_push` | 把下架清单追加进停用删除表 | 下架计划确认时，直接写进待删清单 `submit.removals`，带上 `week`。没有单独一步 | 必须（并进下架计划） | `workflows/retire_push.py:20-40,70-98` |
 | `store_review` | 每周：数据确认、逐店诊断、货位产出、下架计划、补货方向、找回清单 | `weekly.review`，页面：店铺复盘 | 必须（所有者每周在用） | `PR164 workflows/store_review.py:1-56` |
 | `season_sync` | 每周：把亚马逊排名收成每款每周一行，统计哪些词在退潮 | `weekly.rank`，每周自动跑 | 必须。复盘和选品的“过季”都靠它 | `PR164 workflows/season_sync.py:1-24` |
 | `traffic_sync` | 每周：向沃尔玛要每款近 60 天的浏览量 | `weekly.traffic`，每周自动跑 | 必须。没有它“流量不好”整类不判 | `PR164 workflows/traffic_sync.py:1-36` |
@@ -77,16 +80,16 @@
 |---|---|---|---|---|
 | `services/sku_codec.py` | 发码、弃码、组号、换码 | `skus` 模块，一个能力一个函数 | 必须 | `services/sku_codec.py:19-31` |
 | `services/upc_pool.py` | 领号、标已用、回收、烧号 | `skus/upcs.py` | 必须 | `services/upc_pool.py:150-300` |
-| `services/listing_sources.py` | 登记这个 SKU 是哪件货 | `app.listings` 自己就是登记簿 | 必须 | `refdata/schema.sql:255` |
+| `services/listing_sources.py` | 登记这个 SKU 是哪件货 | `listings.listings` 自己就是登记簿 | 必须 | `refdata/schema.sql:255` |
 | `services/listing_sheet.py` | 上架表读写、回执归类、结果不明自愈 | `upload/results.py`。读写飞书的部分不要 | 必须 | `services/listing_sheet.py:577-870` |
-| `services/amz_source.py` | 上架前取数、12 小时算新鲜、缺货怎么判 | `upload/gates.py`，数从 `shared.product_offers` 取 | 必须 | `services/amz_source.py:31,34,71,240` |
+| `services/amz_source.py` | 上架前取数、12 小时算新鲜、缺货怎么判 | `upload/gates.py`，数从 `catalog.offers` 取 | 必须 | `services/amz_source.py:31,34,71,240` |
 | `services/pricing.py` | 定价 | 规则模块里的定价函数，维护和上架共用一个 | 必须 | `services/pricing.py:25-57` |
 | `services/store_limits.py` | 每店上限、最大库存、发货仓 | 规则模块和店铺模块 | 必须 | `services/store_limits.py:50-201,210-487` |
 | `services/store_targets.py` | 每店目标、类目准入、渠道、货期 | 规则模块 | 必须 | `services/store_targets.py:65-257` |
 | `services/pt_spec.py` | 取某个商品类型的官方填写规范 | 归审核那一块。本块只读 | 必须 | `services/pt_spec.py:3,112` |
 | `services/mp_mapper.py` | 载荷的硬约束 | `platforms/walmart/item_payload.py` | 必须 | `services/mp_mapper.py:1-58,829-925` |
 | `services/mp_conform.py` | 按官方规范把载荷改对，十道工序 | 同上 | 必须 | `services/mp_conform.py:1-28` |
-| `services/llm_cache.py` | 同样的输入不重复花钱问模型 | `shared.ai_cache`，和审核共用一张 | 必须 | `workflows/list_new.py:607-658` |
+| `services/llm_cache.py` | 同样的输入不重复花钱问模型 | `review.ai_cache`，和审核共用一张 | 必须 | `workflows/list_new.py:607-658` |
 | `services/variant_group.py` | 同款拼组 | `upload/variants.py` | 必须 | `services/variant_group.py:12-70,129,215` |
 | `services/variant_remap.py` | 维度名对不上时换一个类目允许的 | `upload/variants.py` | 必须 | `services/variant_remap.py:71-72` |
 | `services/variant_title.py` | 同组标题全一样时加上颜色尺码 | `upload/variants.py` | 必须 | `services/variant_title.py:29-75` |
@@ -105,37 +108,37 @@
 | `services/season.py` | 过季 | `weekly/season.py` | 必须 | `PR164 services/season.py:58-93` |
 | `services/item_traffic.py` | 两份浏览量报表接成 60 天 | `weekly/traffic.py` | 必须 | `PR164 services/item_traffic.py:32-109` |
 | `services/listing_value.py` | 货位产出表和补货方向 | `weekly/yields.py` | 必须 | `PR164 services/listing_value.py:41-66` |
-| `services/clear_sheet.py` | 停用删除表读写 | 归停用删除那一块。本块往 `app.removals` 里写 | 必须 | `workflows/retire_push.py:20-40` |
+| `services/clear_sheet.py` | 停用删除表读写 | 归停用删除那一块。本块往 `submit.removals` 里写 | 必须 | `workflows/retire_push.py:20-40` |
 
 ### 2.3 飞书表
 
 | 旧的 | 它做什么 | 新系统里是什么 | 切换前 | 出处 |
 |---|---|---|---|---|
-| 上架表 | 21 列。人贴店铺和 ASIN，机器回写结果 | `app.list_tasks` 加待上架页 | 必须 | `registry/resources.py:715-745` |
-| 跟卖表 | 11 列。人填 UPC、售价、重量、店铺 | 同一张 `app.list_tasks`，`kind=match` | 跟着跟卖走 | `registry/resources.py:754` |
-| 产品分配表 | 17 列。人只填 ASIN，机器写 16 列 | 分配预览页（贴一列 ASIN）加 `app.alloc_lines` | 必须 | `registry/resources.py:778-808` |
-| UPC池 | 6 列。人填号和放入日期 | `app.upcs` 加“加 UPC” | 必须 | `registry/resources.py:1562` |
-| 上下架限额表 | 每店一行，本块要读：四个倍率、上架限制、下架限制、目标销售额、目标订单、单店最大在线数、配送限制、类目 1/2/3、配送时长限制、维护仓库、商品上限、最大库存 | 店铺规则页。规则归规则那一块，缺的几项见第 4.9 节 | 必须 | `registry/resources.py:1590-1684` |
-| 商品停用删除表 | 下架计划写进这里，15:00 执行 | 不再写表。写进 `app.removals` | 必须（归停用删除那一块） | `registry/resources.py:683` |
+| 上架表 | 21 列。人贴店铺和 ASIN，机器回写结果 | `publish.list_tasks` 加待上架页 | 必须 | `registry/resources.py:715-745` |
+| 跟卖表 | 11 列。人填 UPC、售价、重量、店铺 | 同一张 `publish.list_tasks`，`kind=match` | 跟着跟卖走 | `registry/resources.py:754` |
+| 产品分配表 | 17 列。人只填 ASIN，机器写 16 列 | 分配预览页（贴一列 ASIN）加 `publish.alloc_lines` | 必须 | `registry/resources.py:778-808` |
+| UPC池 | 6 列。人填号和放入日期 | `listings.upcs` 加“加 UPC” | 必须 | `registry/resources.py:1562` |
+| 上下架限额表 | 每店一行，本块要读：四个倍率、上架限制、下架限制、目标销售额、目标订单、单店最大在线数、配送限制、类目 1/2/3、配送时长限制、维护仓库、商品上限、最大库存 | 规则页的“定价和维护”。规则归店铺那一块，缺的几项见第 4.9 节 | 必须 | `registry/resources.py:1590-1684` |
+| 商品停用删除表 | 下架计划写进这里，15:00 执行 | 不再写表。写进 `submit.removals` | 必须（归停用删除那一块） | `registry/resources.py:683` |
 
 ### 2.4 接口
 
 | 旧的 | 它做什么 | 新系统里是什么 | 切换前 | 出处 |
 |---|---|---|---|---|
 | 沃尔玛 `MP_ITEM` 提交 | 建新商品 | 提交账的 `action=list` | 必须 | `api/feeds.py:76-86`，`api/_client.py:287` |
-| 沃尔玛 `MP_ITEM_MATCH` 提交 | 跟卖，和改码共用 | 提交账的 `action=match`（跟卖）和 `action=resku`（换码），schema.sql 已补 | 跟着改码和跟卖走 | `api/feeds.py:84`，`api/_client.py:286` |
+| 沃尔玛 `MP_ITEM_MATCH` 提交 | 跟卖，和改码共用 | 提交账的 `action=match`（跟卖）和 `action=resku`（换码），schema/ 已补 | 跟着改码和跟卖走 | `api/feeds.py:84`，`api/_client.py:286` |
 | 沃尔玛 `RETIRE_ITEM` 提交 | SKU 锁死时停用旧的 | 提交账的 `action=retire`，用停用删除那一块的 | 必须 | `api/_client.py:284` |
 | 沃尔玛 `DELETE_ITEM` 提交 | 下架计划的执行 | 归停用删除那一块，本块只往待删清单里写 | 必须 | `api/_client.py:283` |
 | 沃尔玛按 feed 编号查回执、按时间反查 | 收结果；没回音时去查到没到 | 归提交账那一块，本块要它的结果 | 必须 | `api/feeds.py:532-605,733` |
-| 沃尔玛目录查询 `search_walmart_spec` | 跟卖前查目录有没有这件货 | `platforms/walmart/lookup.py` | 跟着跟卖走 | `api/items.py:305` |
+| 沃尔玛目录查询 `search_walmart_spec` | 跟卖前查目录有没有这件货 | `platforms/walmart/lookup/read.py` | 跟着跟卖走 | `api/items.py:305` |
 | 沃尔玛单个 SKU 查询 | 改码定案时查旧码还在不在 | 同上 | 跟着改码走 | `workflows/sku_migrate.py:780` |
 | 沃尔玛发货仓和 Partner ID 查询 | 上架写到哪个仓 | 归店铺那一块，本块读结果 | 必须 | `services/store_limits.py:343-487` |
-| 沃尔玛 `LISTING_QUALITY` 报表 | 每款近 30 天浏览量 | `platforms/walmart/reports.py`。对照期自己不要报表，见 [move.md](./move.md) 第 4 节 | 必须 | `PR164 workflows/traffic_sync.py:10-20` |
-| 采集器提交一批（`submit_batch`，`/api/upload`） | 上架前补采、选品采集 | 采集那一块的“建一批”，本系统内调用 | 必须 | `api/scraper.py:104-121` |
-| 采集器插队（`prioritize`） | 上架前补采先采 | 同一个调用带 `lane=1` | 必须 | `api/scraper.py:296-320` |
-| 采集器问一批采完没有（`batch_status`） | 等采完 | 读 `app.collect_batches` 的状态 | 必须 | `api/scraper.py:334-339` |
-| 采集器一批逐个结果（`export_batch_records`） | 选品逐款认账 | 读 `app.collect_log` | 必须 | `api/scraper.py:441-470` |
-| 采集器一批的失败原因（`batch_failures`） | 失败的每款重采一次 | 读 `app.collect_log` 的原因 | 必须 | `api/scraper.py:352-369` |
+| 沃尔玛 `LISTING_QUALITY` 报表 | 每款近 30 天浏览量 | `platforms/walmart/reports/read.py`。对照期自己不要报表，见 [move.md](./move.md) 第 4 节 | 必须 | `PR164 workflows/traffic_sync.py:10-20` |
+| 采集器提交一批（`submit_batch`） | 上架前补采、选品采集 | `catalog.public.want()`，本系统内调用 | 必须 | `api/scraper.py:104-121` |
+| 采集器插队（`prioritize`） | 上架前补采先采 | 同一个调用，用途写 `upload`，先后跟着用途走 | 必须 | `api/scraper.py:296-320` |
+| 采集器问一批采完没有（`batch_status`） | 等采完 | 读 `collect.batches` 的状态 | 必须 | `api/scraper.py:334-339` |
+| 采集器一批逐个结果（`export_batch_records`） | 选品逐款认账 | 读 `collect.batch_log` | 必须 | `api/scraper.py:441-470` |
+| 采集器一批的失败原因（`batch_failures`） | 失败的每款重采一次 | 读 `collect.batch_log` 的原因 | 必须 | `api/scraper.py:352-369` |
 | 采集器增量导出（`export_incremental`） | 商品资料入库，本块间接用 | 归采集那一块。采集结果直接写库以后不需要 | 不归本块 | `api/scraper.py:380-389` |
 | 大模型接口 | 填类目字段、对维度、判经营模式 | 归审核那一块的模型调用层，本块按用途传参数 | 必须 | `workflows/list_new.py:607-658` |
 | 卖家精灵网页 | 找新品。旧系统没接它的收费接口，在它的网页上导出表格 | 选品页“上传导出的表格”。去网页上导出那一步还是智能体或人做 | 必须（上传口） | 技能 `:637-742` |
@@ -157,7 +160,7 @@
 | 整店停止分货（单店最大在线数填 0） | 店铺规则“这家店不接新货” | 必须 | `services/store_targets.py:237-254` |
 | 释放一个品牌、一个商品、一家店 | 占用页“释放” | 必须 | `workflows/store_release.py:135-141` |
 | 每周回答选品参数 | 选品页开新一周时的一张表，默认填上次的 | 必须 | 技能 `:609-636` |
-| 看 Excel 预览，说“执行这一份” | 选品预览页“确认并执行”。也能下载 Excel | 必须 | 技能 `:1030-1092` |
+| 看 Excel 预览，说“执行这一份” | 上架名单和下架计划各一份预览，各自确认。也能下载 Excel | 必须 | 技能 `:1030-1092` |
 | 对某几行说不要 | 预览里去掉勾选，只执行勾上的 | 必须 | 技能 `:1058-1092` |
 | 回答“待核”的款能不能做 | 选品页“待核”标签页：能做、不能做、写原因 | 必须 | 技能 `:813-858` |
 
@@ -171,13 +174,13 @@
 | D1 数据库里现成的候选 | 180 天卖过的、高产又过审的 | `selection.pick_known` | 系统 | 必须 |
 | D2 卖家精灵导出 | 按类目组和评论阶梯一层一层导 | 页面给出“下一层导什么条件、多少行”，人或智能体去导，回来上传 | 智能体或人 | 必须（上传和分层计划） |
 | D3 采集前去掉已有的 | 已在架、已排队、流量不好刚下的 | `selection.pick_known` 同一步 | 系统 | 必须 |
-| E 采集入库 | 2,000 个一批，逐款认账，失败重采一次 | `selection.collect` 调采集那一块，建的批次 `kind=selection` | 系统 | 必须 |
+| E 采集入库 | 2,000 个一批，逐款认账，失败重采一次 | `selection.collect` 调采集那一块，建的批次 `purpose` 写 `selection` | 系统 | 必须 |
 | F1 供货检查 | 价格、库存、货期这些硬条件 | `selection.check_supply` | 系统 | 必须 |
 | F2 经营模式检查 | 类目标准先查表，再由模型逐款看 | `selection.check_fit`，拿不准的进“待核” | 系统调模型，人看待核 | 必须 |
-| G 审核 | 只在低谷跑，大块切开 | 归审核那一块，本块把这一轮的商品排进 `app.review_queue` | 系统 | 必须 |
+| G 审核 | 只在低谷跑，大块切开 | 归审核那一块，本块把这一轮的商品排进 `review.review_queue` | 系统 | 必须 |
 | H 预览分配 | 用分配引擎空跑一遍 | `selection.preview` | 系统 | 必须 |
 | I 交付 | Excel 预览 | 选品预览页，另给下载 | 系统 | 必须 |
-| J 执行 | 占用、上架、下架三样写进去 | `selection.execute` | 人点确认，系统做 | 必须 |
+| J 执行 | 占用、上架、下架三样写进去 | `selection.execute`。上架和下架是两份预览，上架成员就能确认，下架只给管理员确认 | 人点确认，系统做 | 必须 |
 | K 回报 | 执行后上了几个、没上的为什么 | 选品页“上周结果” | 系统 | 必须 |
 
 出处：技能 `:272-287`（环节总表）、`:235-270`（台账状态和对账）、`:374-1109`（各段细则）。
@@ -188,10 +191,10 @@
 |---|---|---|
 | `feed_poll` 里回写上架结果、结果不明自愈、撞库处置三段 | 收回执归提交账那一块；处置归本块 | 要：每个 SKU 的平台原话、错误码、正文、落定时间。给：处置函数 `upload.on_receipt()` |
 | `audit_sheet`（18:10 审核上架表） | 商品库审核 | 给：要审的商品清单。要：结论、类目（PT）、规则版本，和“现在能不能上”那一个函数（见 A2） |
-| `product_clear`、`problem_product_cleanup` | 停用删除 | 给：下架计划确认后，写进 `app.removals` 的（店，SKU，动作，原因）。要：`submit.judge` 判定“确认没了”时，在同一个事务里调本块的 `skus.retire_on_gone` |
+| `product_clear`、`problem_product_cleanup` | 停用删除 | 给：下架计划确认后，写进 `submit.removals` 的（店，SKU，动作，原因）。要：`submit.judge` 判定“确认没了”时，在同一个事务里调本块的 `skus.retire_on_gone` |
 | `catalog_sync` | 在线商品同步 | 要：在架、消失、状态。弃码和改码定案都看它 |
-| `spec_split`、`pt_spec_sync`、`pt_census` | 商品库审核 | 要：`shared.walmart_specs`。上架第三道闸靠它 |
-| `risk_sync`、`blacklist_push` | 黑名单 | 要：商品、品牌、商品类型三种黑名单。给：平台因政策或侵权拒掉的，ASIN 自动加，品牌进“待过目”（见 H8） |
+| `spec_split`、`pt_spec_sync`、`pt_census` | 商品库审核 | 要：`review.walmart_specs`。上架第三道闸靠它 |
+| `risk_sync`、`blacklist_push` | 黑名单 | 要：`review.blocklist` 里商品、品牌、商品类型三种。给：平台因政策或侵权拒掉的，ASIN 自动加，品牌进“待过目”（见 H8） |
 
 ---
 
@@ -201,7 +204,7 @@
 
 | 编号 | 规则 | 出处 |
 |---|---|---|
-| A1 | 每天先后不能乱：商品线 13:00，黑名单 15:00，审核 18:10，上架 20:00。谁提前谁就拿昨天的数据判今天 | `registry/schedule.py:50-51` |
+| A1 | 每天先后不能乱：商品线 13:00，黑名单 15:00，审核 18:10，上架 20:00。谁提前谁就拿昨天的数据判今天。新系统不靠钟点：前一件做完就喊一声，后一件听到才做 | `registry/schedule.py:50-51` |
 | A2 | 三样都满足才上：审核通过；规则版本是现在这版；审核以后资料没变过。只调审核那一块给的那个函数，不自己判。没过的写“审核没过”，版本旧或资料变了的写“等重审”，以后过了自动续上，不当成结束 | `workflows/list_new.py:1874-1910`。旧系统只看“通过”两个字，后两条是新定的，见 [review.md](./review.md) 第 3 节 |
 | A3 | “已上架”和“结果不明”的都不再交。沃尔玛可能已经收下，重交就是同店两份 | `workflows/list_new.py:20-22` |
 | A4 | 平台明确说失败的，最多自动上 3 次。按（店，商品）数，只数最近一次弃码以后的 | `workflows/list_new.py:823-859` |
@@ -232,7 +235,7 @@
 | C3 | 定制品不上 | 同上 |
 | C4 | 库存三种情况：有数字用数字；没数字但写着有货，写本店“最大库存”，没设写 10；有没有货也不知道的不上。旧代码这一格写 10（环境变量 `AMZ_IN_STOCK_QTY` 能改，生产上改没改没核实），可是旧采集器遇到这种情况填的是 999，所以这条路基本走不到 | `services/amz_source.py:71`，`workflows/list_new.py:1723-1737`，采 `worker/parser.py:1207,1224` |
 | C5 | 亚马逊库存少于 5 件不上 | `services/amz_source.py:31` |
-| C6 | 上架数量 = 亚马逊库存和本店“最大库存”里小的那个。没填就用亚马逊的数。上架和改库存只用一个换算函数，放规则模块 | `services/store_limits.py:127` |
+| C6 | 上架数量 = 亚马逊库存和本店“最大库存”里小的那个。没填就用亚马逊的数。上架和改库存只用一个换算函数，放店铺那一块 | `services/store_limits.py:127` |
 | C7 | 品牌和制造商两个字段都查黑名单 | `workflows/list_new.py:60-61` |
 | C8 | 不知道是 FBA 还是 FBM，不定价，不上 | `workflows/list_new.py:1681-1827` |
 | C9 | 店铺标了只做一种渠道，就只上那一种。没标等于不限 | `workflows/list_new.py:62-64` |
@@ -240,7 +243,7 @@
 | C11 | 配送天数超过本店上限，不上。没填按 7 天。天数没采到不算超 | `services/amz_source.py:34`，`services/store_limits.py:50-72,201` |
 | C12 | 图片、标题、描述不够，不上 | `services/mp_mapper.py:281` |
 | C13 | PR165：文案里写了“不含 PFAS”这类说法的不上；载荷改完再整份扫一遍 | `PR165 workflows/list_new.py:61-62,676-679,1750-1756` |
-| C14 | 每日上架上限在所有闸**之后**才切。没填或读不到按 999。已用数按北京时间的一天算 | `workflows/list_new.py:30-33,471,1990-1999` |
+| C14 | 每日上架上限在所有闸**之后**才切。没填或读不到按 999。已用数按团队设的时区的一天算 | `workflows/list_new.py:30-33,471,1990-1999` |
 
 ### D. 定价
 
@@ -249,14 +252,14 @@
 | D1 | 到手成本 = 单价 + 运费 | `services/pricing.py:25-57` |
 | D2 | 四段：FBA 0 到 30、30 到 1000；FBM 15 到 80、80 到 1000 | `services/pricing.py:25-37` |
 | D3 | 每店每段一个倍率。段外一律 300%。段内没填倍率的不上 | `services/pricing.py:25`，`workflows/list_new.py:65-66` |
-| D4 | 正好在交界上的，算前一段 | `services/pricing.py:40-57`，新系统同口径，见 `server/modules/rules/rules.py` 的 `check` |
+| D4 | 正好在交界上的，算前一段 | `services/pricing.py:40-57`，新系统同口径，见新仓 `rules.py` 的 `check` |
 
 ### E. 载荷里固定的东西
 
 | 编号 | 规则 | 出处 |
 |---|---|---|
 | E1 | 品牌一律写 Unbranded | `services/mp_mapper.py:33` |
-| E2 | 原产国写 China；备货 1 天；不必单独发货写 No | `services/mp_mapper.py:34-36` |
+| E2 | 原产国写死一个，照旧仓库；备货 1 天；不必单独发货写 No | `services/mp_mapper.py:34-36` |
 | E3 | 结束日期 2028-12-31T00:00:00Z。只写日期会被拒 | `services/mp_mapper.py:32` |
 | E4 | 证书类一律答“没有”：认证类型、NRTL、加州 65、书面保修、需要组装。同时删掉证书编号和保修文字。填了会要文件，必拒 | `services/mp_mapper.py:39-57` |
 | E5 | 标题最多 199 字，少于 10 字不上；描述截到 3,997 字；卖点最多 7 条，每条 497 字；制造商 60 字 | `services/mp_mapper.py:18-19`，`workflows/list_new.py:756` |
@@ -302,7 +305,7 @@
 | H5 | UPC 被别人占用（`ERR_EXT_DATA_0101119`）：码和 UPC 一起换。不能推断“沃尔玛已经有这件货” | `services/listing_sheet.py:614-645` |
 | H6 | SKU 锁死（`ERR_EXT_DATA_0101211`）：不先停用就换 UPC 重发，还是失败 | `workflows/sku_locked_heal.py:11-13` |
 | H7 | 结果不明的行，只认两样证据：系统自己上架那次的回执，或在线商品里看到了它。“没看到”永远不能推出“没上架” | `services/listing_sheet.py:693-722` |
-| H8 | 平台因政策或侵权拒掉的，ASIN 自动进黑名单；品牌只收知识产权、品牌未授权这两类的，写进 `shared.block_candidates` 等人过目，人点了才拦。整包被拒、改码失败的都不进。旧系统是品牌也直接拦 | `PR165 services/feed_track.py:602-620` |
+| H8 | 平台因政策或侵权拒掉的，ASIN 自动进黑名单；品牌只收知识产权、品牌未授权这两类的，写进 `review.block_candidates` 等人过目，人点了才拦。整包被拒、改码失败的都不进。旧系统是品牌也直接拦 | `PR165 services/feed_track.py:602-620` |
 | H9 | 平台的原话要存下来给人看，光有数字码没法修 | `workflows/feed_poll.py:22-26` |
 
 ### I. 发码和弃码
@@ -310,7 +313,7 @@
 | 编号 | 规则 | 出处 |
 |---|---|---|
 | I1 | 12 位：第 1 位是来源字母，后 11 位随机。字母表 30 个：数字 2 到 9，加去掉 I、L、O、U 的大写字母 | `services/sku_codec.py:80-82` |
-| I2 | 来源字母：亚马逊 A，跟卖 B，1688 C，自建 H，变体组号 G | `registry/resources.py:141-150` |
+| I2 | 哪种货源用哪个字母、变体组号用哪个，照旧仓库逐个搬，这里不抄 | `registry/resources.py:141-150` |
 | I3 | 撞码就重新随机，连撞 5 次报错 | `services/sku_codec.py:83` |
 | I4 | 同店同货源已经有活着的码，就用那个，不发新的 | `services/sku_codec.py:291-340` |
 | I5 | **弃码点一**：删除，而且在线商品同步**亲眼看到**没了。只有回执成功不算 | `services/sku_codec.py:19-31` |
@@ -365,7 +368,7 @@
 | 编号 | 规则 | 出处 |
 |---|---|---|
 | M1 | 查目录三种结果：能跟卖、要完整建品、目录里没有 | `workflows/match_listing.py` |
-| M2 | 人填了 SKU 就用人的，没填才发 B 开头的码，键是 GTIN | 同上 |
+| M2 | 人填了 SKU 就用人的，没填才由系统发码，开头用哪个字母照旧仓库，键是 GTIN | 同上 |
 | M3 | 全新品，重量没填按 1 磅，不带库存，库存由维护那条补 | `services/match_feed.py:4,114` |
 | M4 | 商品黑名单和类目风控两道闸照过 | `workflows/match_listing.py` |
 
@@ -430,7 +433,7 @@
 
 | 编号 | 规则 | 出处 |
 |---|---|---|
-| Q1 | 只看亚马逊排名，不认节日名字。一周是周一到周日，北京时间，只算过完的整周 | `PR164 workflows/season_sync.py:14-17` |
+| Q1 | 只看亚马逊排名，不认节日名字。一周是周一到周日，按团队设的时区，只算过完的整周 | `PR164 workflows/season_sync.py:14-17` |
 | Q2 | 大跌：排名变成守住过 4 周的最好水平的 3 倍 | `PR164 services/season.py:58-61` |
 | Q3 | 退潮词：带这个词的货至少 30 款，大跌占比的 95% 下限到 50%，而且是全部货平均的 3 倍。记 26 周 | `PR164 services/season.py:62-75` |
 | Q4 | 还在本大类前 10% 的、近 14 天还有店卖出的，不算过季 | `PR164 services/season.py:76-79` |
@@ -474,7 +477,7 @@
 | T8 | 采集 2,000 个一批，每款最多重采 1 次。一批 3 小时或 60 分钟没动静算卡住 | 技能 `:761-798` |
 | T9 | 供货硬条件：单价大于 0 且不超过 40，FBA，库存至少 5 且有确切数字，运费知道，7 天内到，邮编对，不高退货，不过季 | 技能 `:803-811` |
 | T10 | 经营模式先查类目标准（最长路径前缀匹配）：不选、有条件、可选。没有规则的归待核 | 技能 `:834` |
-| T11 | 十类不做：带电、燃气、要资质预审批、儿童、化学品、武器、食药医、穿戴（人穿的衣服除外）、其他封禁、品牌或侵权。**拿不准归待核，不许猜** | 技能 `:836-858` |
+| T11 | 有一份“不做”的清单，照旧技能逐条搬，这里不抄。**拿不准归待核，不许猜** | 技能 `:836-858` |
 | T12 | 结论缓存的键 = 商品 + 内容指纹 + 规则版本。待核的不沿用 | 技能 `:825` |
 | T13 | 审核只在低谷跑。高峰是工作日 9 到 12 点、14 到 18 点。一块最多 8,000，第一块 300 测速，避开 12:40 和 17:50 前后 | 技能 `:878-898` |
 | T14 | 审核没结论的，满 24 小时只重审 1 次 | 技能 `:247,:933` |
@@ -488,112 +491,112 @@
 
 ## 4. 表
 
-schema.sql 里已经有、本块直接用的：`app.listings`、`app.variant_groups`、`app.upcs`、`app.removals`、`app.pending_changes`、`app.submissions`、`app.submission_items`、`app.submission_errors`、`app.runs`、`app.run_items`、`shared.products`、`shared.product_offers`、`shared.offer_obs`、`app.collect_batches`、`app.collect_log`。下面这些表 schema.sql 里还没有，做到第 8 步再建。
+schema/ 里已经有、本块直接用的：`listings.listings`、`listings.variant_groups`、`listings.upcs`、`submit.removals`、`submit.pending_changes`、`submit.submissions`、`submit.submission_items`、`submit.submission_errors`、`work.runs`、`work.run_items`、`catalog.products`、`catalog.offers`、`catalog.offer_obs`、`collect.batches`、`collect.batch_log`。往后两张账本表里写一行，都要写对着什么（`about`，写法是 `listing:` 加编号）。下面这些表 schema/ 里还没有，做到第 8 步再建。
 
-### 4.1 `app.list_tasks` 上架任务（代替上架表和跟卖表）
+### 4.1 `publish.list_tasks` 上架任务（代替上架表和跟卖表）
 
 - 一行：一家店要上的一件货。
 - 主要的列：`id`、`team_id`、`shop_id`、`kind`（haul 搬砖，match 跟卖）、`product_id` 或 `own_key`（跟卖填 GTIN）、`from_kind` 和 `from_id`（人贴的、分配单、换码重上）、`stage`、`reason_code`、`reason`、`tries`、`next_try_at`、`listing_id`、`upc`、`review_version`、`price_cents`、`cost_cents`、`stock`、`node`、`payload_hash`、`by_whom`、`created_at`、`closed_at`。
 - `stage` 九种：等审核（没审过的、版本旧要重审的都在这里，靠 `reason_code` 分）、能上、被拦（写原因，明天再看）、准备中、在路上、结果不明、已在架、失败可再试、停下等人。
 - 唯一：同店同货只能有一条没结束的。
 - 谁写：人加、分配确认时加；`upload` 后台改。
-- 连到：`app.listings`（发了码才有 `listing_id`），`shared.products`。
+- 连到：`listings.listings`（发了码才有 `listing_id`），`catalog.products`。
 - 多久清：结束以后留 12 个月。
 
-**为什么不直接用 `app.listings` 当待上架**：登记簿永不删，而且发了码才有行。等审核、被拦的货一天可能几万件，有些永远上不了。先占一行会把永不删的表撑大，还会白发码。旧系统也是过了全部闸才发码（`workflows/list_new.py:666-820`）。[../06-products.md](../06-products.md) 已照这样写。
+**为什么不直接用 `listings.listings` 当待上架**：登记簿永不删，而且发了码才有行。等审核、被拦的货一天可能有很多，有些永远上不了。先占一行会把永不删的表撑大，还会白发码。旧系统也是过了全部闸才发码（`workflows/list_new.py:666-820`）。[../06-products.md](../06-products.md) 已照这样写。
 
 ### 4.2 占用和分配
 
 | 表 | 一行是什么 | 主要的列 | 谁写 | 多久清 | 连到 |
 |---|---|---|---|---|---|
-| `app.claims` | 一个品牌或一个商品归一家店 | `team_id`、`kind`（brand、product）、`claim_key`、`shop_id`、当时的类型和审核版本、`source`、`claimed_at`、`released_at`、`released_by`、`released_reason` | 分配确认、人释放 | 永不删 | `app.shops`；分配行 |
-| `app.alloc_plans` | 一次分配（一份预览或一次执行） | `team_id`、`run_id`、`scope`（全部、点名、定店、选品轮）、`previous_id`、`input_hash`、看多少天销量、截止日、淘汰线、`state`（预览、已执行、被替代、作废）、`stats` | `placing.run` | 12 个月 | `app.runs`、`app.selection_rounds` |
-| `app.alloc_shops` | 一次分配里一家店当时的条件 | 配额、容量、在线、排队在途、目标、单品产出、渠道、类目、货期、这次分到几个 | `placing.run` | 跟着上一张 | `app.alloc_plans` |
-| `app.alloc_lines` | 一次分配里一件货的结果，每件恰好一行 | `product_id`、`shop_id`（没分到为空）、`score`、`penalty`、`penalty_why`（罚分原因）、`flow`（流别：自由流、定向流、未分配）、`why_code` 和 `why`（未分配原因）、`super_category`（五大类）、`category`（26 类）、`gross_cents`（窗口销售额，毛额，算的那一刻记下）、`was_online`（当时在不在线）、`brand_key`、`picked`（人勾没勾） | `placing.run`，人改 `picked` | 6 个月 | `shared.products`、`app.list_tasks` |
+| `publish.claims` | 一个品牌或一个商品归一家店 | `team_id`、`kind`（brand、product）、`claim_key`、`shop_id`、当时的类型和审核版本、`source`、`claimed_at`、`released_at`、`released_by`、`released_reason` | 分配确认、人释放 | 永不删 | `shops.shops`；分配行 |
+| `publish.alloc_plans` | 一次分配（一份预览或一次执行） | `team_id`、`run_id`、`scope`（全部、点名、定店、选品轮）、`previous_id`、`input_hash`、看多少天销量、截止日、淘汰线、`state`（预览、已执行、被替代、作废）、`stats` | `placing.run` | 12 个月 | `work.runs`、`publish.selection_rounds` |
+| `publish.alloc_shops` | 一次分配里一家店当时的条件 | 配额、容量、在线、排队在途、目标、单品产出、渠道、类目、货期、这次分到几个 | `placing.run` | 跟着上一张 | `publish.alloc_plans` |
+| `publish.alloc_lines` | 一次分配里一件货的结果，每件恰好一行 | `product_id`、`shop_id`（没分到为空）、`score`、`penalty`、`penalty_why`（罚分原因）、`flow`（流别：自由流、定向流、未分配）、`why_code` 和 `why`（未分配原因）、`super_category`（五大类）、`category`（26 类）、`gross_cents`（窗口销售额，毛额，算的那一刻记下）、`was_online`（当时在不在线）、`brand_key`、`picked`（人勾没勾） | `placing.run`，人改 `picked` | 6 个月 | `catalog.products`、`publish.list_tasks` |
 
-旧的产品分配表有 17 列（`registry/resources.py:778-808`），人就是看着这些列决定要不要改分配。评分、评论数、配送方式、配送天数、落地价这五列不存，页面从 `shared.product_signals` 和 `shared.product_offers` 现读，页面上写明是“现在的数”。
+旧的产品分配表有 17 列（`registry/resources.py:778-808`），人就是看着这些列决定要不要改分配。评分、评论数、配送方式、配送天数、落地价这五列不存，页面从 `catalog.product_signals` 和 `catalog.offers` 现读，页面上写明是“现在的数”。
 
-`app.claims` 的唯一约束：同一团队、同一 `kind`、同一 `claim_key`，没释放的只能有一条。占位品牌词由数据库挡住写不进去。
+`publish.claims` 的唯一约束：同一团队、同一 `kind`、同一 `claim_key`，没释放的只能有一条。占位品牌词由数据库挡住写不进去。
 
 ### 4.3 每周复盘
 
 | 表 | 一行是什么 | 主要的列 | 谁写 | 多久清 | 连到 |
 |---|---|---|---|---|---|
-| `app.weekly_reviews` | 一个团队一周一次复盘 | `week`、`as_of`、每项数据检查的结果、方向回测过没过、`state` | `weekly.review` | 24 个月 | `app.runs` |
-| `app.weekly_shops` | 一周里一家店的诊断 | 达成率拆开的五个数、短板、走势、停售几天、空位、要补几个、没参与的原因 | 同上 | 24 个月 | 上一张 |
-| `app.weekly_yields` | 一周里一个（类目，价带）格子 | 款数、单数、系数、方向 | 同上 | 24 个月 | 上一张 |
-| `app.weekly_items` | 一周里一个在架商品的判定 | `listing_id`、处置、计划走到哪（计划、排到下周、撤了、已确认）、撤的原因、依据、浏览量两段、断货几天、退货率、过季依据、排先后的数 | 同上，人改撤不撤 | 按月分区，留 7 个月 | `app.listings`、`app.removals` |
-| `app.listing_traffic` | 一个在架商品在某一天看到的近 30 天浏览量 | `listing_id`、`seen_day`、`views`（空就是空，不是 0） | `weekly.traffic` | 6 个月 | `app.listings` |
-| `shared.rank_weekly` | 一个商品一周的亚马逊排名 | `product_id`、`week`、`rank`、`category`、`days`、`family_key` | `weekly.rank` | 104 周 | `shared.products` |
-| `shared.season_terms` | 一个词一周的统计 | `week`、`term`、款数、大跌几款 | `weekly.rank` | 永久留，很小 | 无 |
-| `shared.season_dates` | 一个季节词哪天收尾 | `term`、`year`、`ends_on`、来源 | 人上传 | 永久留 | 无。做不做，看 PR #164 最后合并什么 |
+| `publish.weekly_reviews` | 一个团队一周一次复盘 | `week`、`as_of`、每项数据检查的结果、方向回测过没过、`state` | `weekly.review` | 24 个月 | `work.runs` |
+| `publish.weekly_shops` | 一周里一家店的诊断 | 达成率拆开的五个数、短板、走势、停售几天、空位、要补几个、没参与的原因 | 同上 | 24 个月 | 上一张 |
+| `publish.weekly_yields` | 一周里一个（类目，价带）格子 | 款数、单数、系数、方向 | 同上 | 24 个月 | 上一张 |
+| `publish.weekly_items` | 一周里一个在架商品的判定 | `listing_id`、处置、计划走到哪（计划、排到下周、撤了、已确认）、撤的原因、依据、浏览量两段、断货几天、退货率、过季依据、排先后的数 | 同上，人改撤不撤 | 按月分区，留 7 个月 | `listings.listings`、`submit.removals` |
+| `listings.listing_traffic` | 一个在架商品在某一天看到的近 30 天浏览量 | `listing_id`、`seen_day`、`views`（空就是空，不是 0） | `weekly.traffic` | 6 个月 | `listings.listings` |
+| `catalog.rank_weekly` | 一个商品一周的亚马逊排名 | `product_id`、`week`、`rank`、`category`、`days`、`family_key` | `weekly.rank` | 104 周 | `catalog.products` |
+| `publish.season_terms` | 一个词一周的统计 | `week`、`term`、款数、大跌几款 | `weekly.rank` | 永久留，很小 | 无 |
+| `publish.season_dates` | 一个季节词哪天收尾 | `term`、`year`、`ends_on`、来源 | 人上传 | 永久留 | 无。做不做，看 PR #164 最后合并什么 |
 
-下架计划不另建表。还没确认的，就是 `app.weekly_items` 里处置为“下架”的行。人确认以后写进 `app.removals`（schema.sql 已有，怎么走到底见 [upkeep.md](./upkeep.md)），填 `week`，`sources` 用 `out_of_stock`（断货）、`returns`（高退货）、`season`（过季）、`low_traffic`（流量不好）。已经在 `app.removals` 里没了结的，就是 P3 说的“已排队”，只算空位，不再写。
+下架计划不另建表。还没确认的，就是 `publish.weekly_items` 里处置为“下架”的行。人确认以后写进 `submit.removals`（schema/ 已有，怎么走到底见 [upkeep.md](./upkeep.md)），填 `week`，`sources` 用 `out_of_stock`（断货）、`returns`（高退货）、`season`（过季）、`low_traffic`（流量不好）。已经在 `submit.removals` 里没了结的，就是 P3 说的“已排队”，只算空位，不再写。
 
-`app.removals` 用代码写原因，不再像旧系统那样靠“过季”“流量不好”这几个字回头认（`PR164 services/store_review.py:80-83`）。这张表不清：过季的跨季拦截（Q6）、流量不好 90 天内不选回（R6），都要查它。
+`submit.removals` 用代码写原因，不再像旧系统那样靠“过季”“流量不好”这几个字回头认（`PR164 services/store_review.py:80-83`）。这张表不清：过季的跨季拦截（Q6）、流量不好 90 天内不选回（R6），都要查它。
 
 ### 4.4 选品
 
 | 表 | 一行是什么 | 主要的列 | 谁写 | 多久清 | 连到 |
 |---|---|---|---|---|---|
-| `app.selection_weeks` | 一个团队一周的选品 | `week`、参数、参数是谁几点定的、基线缺口、怎么结束的 | 人开，系统写 | 24 个月 | `app.weekly_reviews` |
-| `app.selection_rounds` | 一周里的一轮 | `n`、要找多少、找到多少、走到哪一段、预览是哪一份 | 系统 | 24 个月 | 上一张、`app.alloc_plans` |
-| `app.selection_layers` | 卖家精灵一层查询 | 类目组、阶段、条件、页面写的结果数、文件行数、文件存哪、`state`（待导、已上传、行数不对） | 系统给计划，人或智能体上传 | 24 个月 | 上一张。文件放数据文件夹，按编号存，和 `app.collect_shots` 一样 |
-| `app.selection_items` | 一周里一件候选，每件恰好一行 | `product_id`、`source`（库里、卖家精灵）、`layer_id`、`state`（照旧 16 种）、`why`、`batch_id`、`alloc_line_id`、`updated_at` | 系统；待核由人改 | 26 周 | `shared.products`、`app.collect_batches` |
-| `shared.fit_checks` | 一件货按一版规则判出来的经营模式结论 | `product_id`、`content_hash`、`rules_version`、`verdict`（能做、不能做、待核）、`why`、`model`、`at` | `selection.check_fit` | 12 个月没用到就清 | `shared.products` |
-| `shared.category_rules` | 类目标准的一个节点 | `node_path`、`verdict`、`condition`、`version` | 人上传 | 留全部版本 | 无。数据不进公开仓库 |
+| `publish.selection_weeks` | 一个团队一周的选品 | `week`、参数、参数是谁几点定的、基线缺口、怎么结束的 | 人开，系统写 | 24 个月 | `publish.weekly_reviews` |
+| `publish.selection_rounds` | 一周里的一轮 | `n`、要找多少、找到多少、走到哪一段、预览是哪一份 | 系统 | 24 个月 | 上一张、`publish.alloc_plans` |
+| `publish.selection_layers` | 卖家精灵一层查询 | 类目组、阶段、条件、页面写的结果数、文件行数、文件存哪、`state`（待导、已上传、行数不对） | 系统给计划，人或智能体上传 | 24 个月 | 上一张。文件放数据文件夹，按编号存，和 `collect.files` 一样 |
+| `publish.selection_items` | 一周里一件候选，每件恰好一行 | `product_id`、`source`（库里、卖家精灵）、`layer_id`、`state`（照旧 16 种）、`why`、`batch_id`、`alloc_line_id`、`updated_at` | 系统；待核由人改 | 26 周 | `catalog.products`、`collect.batches` |
+| `publish.fit_checks` | 一件货按一版规则判出来的经营模式结论 | `product_id`、`content_hash`、`rules_version`、`verdict`（能做、不能做、待核）、`why`、`model`、`at` | `selection.check_fit` | 12 个月没用到就清 | `catalog.products` |
+| `publish.category_rules` | 类目标准的一个节点 | `node_path`、`verdict`、`condition`、`version` | 人上传 | 留全部版本 | 无。数据不进公开仓库 |
 
-量：一周的候选十几万件（估数，代码里没有），26 周大约 300 万行，一行 150 字节左右。`app.selection_items` 要有（团队，周，状态）索引，页面数字走 `app.list_counts` 那种单独取的办法。
+量：留 26 周，一行 150 字节左右，切换前按真数量再算一次。`publish.selection_items` 要有（团队，周，状态）索引，页面数字走 `core.put_counts` 写进 `core.list_counts` 那种单独取的办法。
 
 ### 4.5 改码和冷却
 
 | 表 | 一行是什么 | 主要的列 | 谁写 | 多久清 | 连到 |
 |---|---|---|---|---|---|
-| `app.sku_moves` | 一次换码 | `old_listing_id`、`new_listing_id`、`submission_id`、`state`（在途、已定案、已退回、转人工、双挂）、`detail` | `skus.change_codes` | 永不删 | `app.listings` 的 `replaces_id` |
+| `publish.sku_moves` | 一次换码 | `old_listing_id`、`new_listing_id`、`submission_id`、`state`（在途、已定案、已退回、转人工、双挂）、`detail` | `skus.change_codes` | 永不删 | `listings.listings` 的 `replaces_id` |
 
-SKU 锁死以后等 24 小时，不另建表，用 `app.removals`：`action` 是停用，`sources` 是 `sku_locked`，`wait_until` 写停用成功那一刻加 24 小时。到点只有 [upkeep.md](./upkeep.md) 的 `removals.unlock` 一个任务动它，由它调 `skus` 的换码函数，免得同一个商品换两次码。
+SKU 锁死以后等 24 小时，不另建表，用 `submit.removals`：`action` 是停用，`sources` 是 `sku_locked`，`wait_until` 写停用成功那一刻加 24 小时。到点只有 [upkeep.md](./upkeep.md) 的 `removals.unlock` 一个任务动它，由它调 `skus` 的换码函数，免得同一个商品换两次码。
 
 ### 4.6 模型缓存
 
-`shared.ai_cache`：一行是一次问答，和审核共用一张，第 6 步由审核那一块建。旧库的 `catalog.llm_cache` 本来就是上架和审核共用的，整张搬过来。
+`review.ai_cache`：一行是一次问答，和审核共用一张，第 6 步由审核那一块建。旧库的 `catalog.llm_cache` 本来就是上架和审核共用的，整张搬过来。
 
 列：`input_hash`、`purpose`（填字段、对维度、判经营、审核）、`product_id`、`category`、`fields_hash`、`source_title`、`answer`、`model`、`at`、`used_at`。上架后台和审核后台写。12 个月没用到就清。`fields_hash` 和 `source_title` 是 F3 第二级复用要比的两样，旧库叫 `reuse_sig`、`src_title`（`refdata/schema.sql:427-443`）。
 
 ### 4.7 官方规范
 
-`shared.walmart_specs`：一行是一个商品类型一个版本的填写规范。**归审核那一块建和更新。** 本块要三样：字段签名、枚举、必填。没有规范的类型不上。
+`review.walmart_specs`：一行是一个商品类型一个版本的填写规范。**归审核那一块建和更新。** 本块要三样：字段签名、枚举、必填。没有规范的类型不上。
 
-### 4.8 schema.sql 要改的地方
+### 4.8 schema/ 要改的地方
 
-1. `app.upcs`：**已补** `why`（撞库 `conflict`、删除 `deleted`、锁死 `locked`、首位不收 `bad_prefix`）、`put_on`（放入日期，先进先用要它）、`shop_id` 和 `product_id`（领给哪家店的哪个商品，领号先查这两列）。首位不是 0、1、6、7、8、9 的只能是 `burned`，这条检查也有了。占用和用掉的时间没有单列，只有 `at` 一列。
-2. `app.submit_switches` 和 `app.submissions` 的 `action`：**已补** `match`（跟卖）、`resku`（换码）。
-3. `app.submission_items.receipt`：“还在审核”那两个码**不能**写成 `refused`。写了就改不回来（schema.sql 的触发器）。收着不写，等有结论或到期。
-4. `app.collect_batches.kind`：上架前补采用 `upload`，选品采集用 `selection`。**已补**。
-5. `shared.offer_obs`：**已补** `rank` 和 `rank_root`，对到 `shared.rank_roots`。过季要每天的排名，**没有它，过季、季节、补货方向的过季闸全部判不了。** 第 3 步采集一搬进来就要开始存，过后补不回来。没有排名就空着，不写 0。
-6. `app.listings` 上“自己发的码”那条检查：原来的正则允许字母 U，旧字母表没有 U。**已改成**不含 U，和发码、和搬旧登记簿时的判断一个口径。
-7. **还没做**：第 8 步建 `app.weekly_items` 时，`shared.add_month` 那一句开头的数组和 `shared.drop_month` 的名单都要加上它，留 7 个月。漏了的话，到新的一个月写入会报错，整个每周复盘停掉。
+1. `listings.upcs`：**已补** `why`（撞库 `conflict`、删除 `deleted`、锁死 `locked`、首位不收 `bad_prefix`）、`put_on`（放入日期，先进先用要它）、`shop_id` 和 `product_id`（领给哪家店的哪个商品，领号先查这两列）。首位不是 0、1、6、7、8、9 的只能是 `burned`，这条检查也有了。占用和用掉的时间没有单列，只有 `at` 一列。
+2. `submit.switches` 和 `submit.submissions` 的 `action`：**已补** `match`（跟卖）、`resku`（换码）。
+3. `submit.submission_items.receipt`：“还在审核”那两个码**不能**写成 `refused`。写了就改不回来（schema/ 的触发器）。收着不写，等有结论或到期。
+4. `collect.batches.purpose`：上架前补采用 `upload`，选品采集用 `selection`。**已补**。
+5. `catalog.offer_obs`：**已补** `rank` 和 `rank_root`，对到 `catalog.rank_roots`。过季要每天的排名，**没有它，过季、季节、补货方向的过季闸全部判不了。** 第 3 步采集一搬进来就要开始存，过后补不回来。没有排名就空着，不写 0。
+6. `listings.listings` 上“自己发的码”那条检查：原来的正则允许字母 U，旧字母表没有 U。**已改成**不含 U，和发码、和搬旧登记簿时的判断一个口径。
+7. **还没做**：第 8 步建 `publish.weekly_items` 时，`core.add_part` 那一句开头的数组和 `core.drop_part` 的名单都要加上它，留 7 个月。漏了的话，到新的一个月写入会报错，整个每周复盘停掉。
 
 ### 4.9 店铺规则要补的几项
 
-新规则表单（`server/modules/rules/rules.py` 的 `HaulRule`）已有：定价、货期、最大库存、产品数上限、每日上架和下架上限、日目标、日单量。准入大类在店铺上，最多 3 个（`server/modules/shops/rules.py`）。本块还要这几样：
-- 沃尔玛给的商品上限（和自己定的产品数上限是两回事，`registry/resources.py:1660-1670`）。**已补**，是 `app.shops.setup_limit`。
-- 参不参加占用和分配（代替按店名里的字判断）。**已补**，是 `app.shops.in_plan`。
-- 整店停售（限额表“库存特殊要求”填 0），归维护那一块。**已补**，是 `app.shops.sell_off`。
+新规则表单（新仓 `rules.py` 的 `HaulRule`）已有：定价、货期、最大库存、产品数上限、每日上架和下架上限、日目标、日单量。准入大类在店铺上，最多 3 个（`server/modules/shops/rules.py`）。本块还要这几样：
+- 沃尔玛给的商品上限（和自己定的产品数上限是两回事，`registry/resources.py:1660-1670`）。**已补**，是 `shops.shops.setup_limit`。
+- 参不参加占用和分配（代替按店名里的字判断）。**已补**，是 `shops.shops.in_plan`。
+- 整店停售（限额表“库存特殊要求”填 0），归维护那一块。**已补**，是 `shops.shops.sell_off`。
 - 产品数上限要能填 0（不接新货，见 O11），某个价格区间要能写“这一段不做”（见 D3）。**还没补**，做规则时补，见 [../03-database.md](../03-database.md) 第二节。
-- 每天最多停用、删除几个，真正拦发的是 `app.submit_switches.daily_cap`，两个动作分开。P7 算一周最多下几个，也读它，不读表单里的“每日下架上限”。
+- 每天最多停用、删除几个，真正拦发的是 `submit.switches.daily_cap`，两个动作分开。P7 算一周最多下几个，也读它，不读表单里的“每日下架上限”。
 
 ---
 
 ## 5. 后台任务和触发
 
-时间都是北京时间。每个任务一家店一个，几家店同时跑，互不影响。对照期里各种拉取排在几点，只看 [move.md](./move.md) 第 4 节。
+时间都按团队设的时区。每个任务一家店一个，几家店同时跑，互不影响。对照期里各种拉取排在几点，只看 [move.md](./move.md) 第 4 节。
 
 | 任务 | 什么事触发 | 多久一次 | 失败怎么办 |
 |---|---|---|---|
 | `upload.refresh` | 上架开始前，挑出 12 小时没采过的 | 每天 20:00，或人点“上架” | 等 20 分钟就往下走，用现有的数。没数的留到明天 |
 | `upload.prepare` | 上一步完了 | 同上，一家店一个 | 每件单独记错。模型连不上的那几件留到明天，不影响别的 |
 | `upload.submit` | 一家店准备好了 | 同上 | 结果不明的只查不重交。查两次都没有，补交一次，仍不行写“没到”，明天再来。旧系统最多补交 3 次（`api/feeds.py:63`）。新系统故意只补 1 次，因为数据库限定一批最多提交 2 次；剩下的第二天重新装批，不会丢 |
-| `upload.on_receipt` | 提交账收到一批的结果 | 由 [upkeep.md](./upkeep.md) 的 `submit.poll` 收到结果后叫，不自己查 | 撞库的换码换号；锁死的写一条 `app.removals`（停用，来源 `sku_locked`）；政策拒的 ASIN 进黑名单、品牌进待过目；失败的次数加一 |
+| `upload.on_receipt` | 提交账收到一批的结果 | 由 [upkeep.md](./upkeep.md) 的 `submit.poll` 收到结果后叫，不自己查 | 撞库的换码换号；锁死的写一条 `submit.removals`（停用，来源 `sku_locked`）；政策拒的 ASIN 进黑名单、品牌进待过目；失败的次数加一 |
 | `upload.recheck_unknown` | 在线商品同步完 | 每天一次 | 还是不明就留着，超过 7 天在总览里点名 |
 | `skus.retire_on_gone`（函数，不单独排任务） | `submit.judge` 判定“确认没了”时，在同一个事务里调 | 随 `submit.judge` | 弃码、作废 UPC，只此一处 |
 | `skus.settle_moves` | 在线商品同步完 | 每天一次 | 72 小时没定案转人工 |
@@ -605,7 +608,7 @@ SKU 锁死以后等 24 小时，不另建表，用 `app.removals`：`action` 是
 | `selection.import_file` | 人或智能体上传一份表 | 随时 | 行数和页面写的不一样，整份不收 |
 | `selection.collect`、`check_supply`、`check_fit` | 台账里有对应状态的候选 | 每 5 分钟看一次 | 每件最多重采 1 次；模型判不出的归待核 |
 | `selection.preview` | 本轮采完、查完、审完 | 每轮一次 | 对账不平就不出预览，写差在哪 |
-| `selection.execute` | 人点“确认并执行” | 按需 | 三样（占用、上架任务、下架计划）各自记做到哪，断了从断的地方接着做。占用和上架任务一个事务 |
+| `selection.execute` | 人确认了上架名单，或管理员确认了下架计划 | 按需 | 占用和上架任务一个事务，下架计划另一个。各自记做到哪，断了从断的地方接着做 |
 
 SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任务做（[upkeep.md](./upkeep.md)），本块不另排。
 
@@ -619,7 +622,7 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 
 | 小步 | 做什么 | 要先有什么 | 单独验收 |
 |---|---|---|---|
-| 小步 1 码、号、组 | 登记簿、发码、四个弃码点、UPC、组号。用旧库的只读账号，每小时同步登记簿、同款组号、UPC 这三张表 | schema.sql 的表；旧库只读账号。登记簿的同步，第 5 步接真店之前就要有 | 7.1、7.2 |
+| 小步 1 码、号、组 | 登记簿、发码、四个弃码点、UPC、组号。用旧库的只读账号，每小时同步登记簿、同款组号、UPC 这三张表 | schema/ 的表；旧库只读账号。登记簿的同步，第 5 步接真店之前就要有 | 7.1、7.2 |
 | 小步 2 占用和分配 | 占用台账、释放、分配引擎四种范围、分配预览页 | 小步 1；商品审核结论；店铺规则补齐 | 7.3、7.4 |
 | 小步 3 上架的闸和定价 | 上架任务、待上架页、所有闸、预览。**只出预览，不提交** | 小步 1；采集；黑名单 | 7.5 |
 | 小步 4 载荷和同款拼组 | 填字段、按规范改对、拼组、标题。产出和真发一样的文件 | 小步 3；官方规范；模型调用层 | 7.6 |
@@ -630,7 +633,7 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 
 能同时做的：小步 6 不等小步 2 到 5，可以另一个人做。小步 1 必须最先。
 
-跟卖不排进这八个小步。`app.list_tasks` 留好 `kind=match` 就行。
+跟卖不排进这八个小步。`publish.list_tasks` 留好 `kind=match` 就行。
 
 ---
 
@@ -646,7 +649,7 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 
 | 编号 | 怎么验 | 过关线 |
 |---|---|---|
-| 7.1 登记簿 | 旧登记簿和 `app.listings` 按（店，SKU）逐行比：货源、活着没有、作废原因、谁接替谁 | 连续 7 天，每天 0 处不同 |
+| 7.1 登记簿 | 旧登记簿和 `listings.listings` 按（店，SKU）逐行比：货源、活着没有、作废原因、谁接替谁 | 连续 7 天，每天 0 处不同 |
 | 7.2 发码弃码 | 四个弃码点各演练一遍；两个后台同时给同一件货发码 1,000 次；两个后台同时领 UPC 1,000 次 | 每件货只有 1 个活码；没有一个 UPC 领两次；“只有删除回执成功”时不弃码 |
 | 7.3 占用 | 和旧台账逐条比 | 有效和已释放的条数、键、店，0 处不同。占位品牌词写不进去 |
 | 7.4 分配 | 同一份数据，新旧引擎各跑一遍，四种范围都跑 | 每件货的店或没分到的原因类别，0 处不同。同样输入连跑两次一字不差 |
@@ -672,7 +675,7 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 2. **上架、跟卖、锁死停用、分配、选品执行一起停**：`list_new`、`match_listing`、`sku_locked_heal`、`alloc_plan`、`alloc_push` 都不跑，`feed_poll` 接着跑。停在搬之前几天，是按最长的期限定的：建品 24 小时、停用 48 小时、删除 72 小时。
 3. **普通的停用和删除不跟着提前停。** 旧系统里一个商品只要被判了“要删”，它的改价、改库存、清零就全部停下；先停删除，它会带着旧库存一直卖。
 4. **搬之前查在途。** 上架、跟卖、改码、锁死停用这四样都是 0 才往下走。不是 0 就等，不带着在途的批次搬。
-5. **旧系统全停以后**，做最后一次备份，跑搬家脚本，按下表核对。有一样对不上就不开。
+5. **旧系统全停以后**，做最后一次备份（只归档），用搬家工具补最后一轮差量，按下表核对。有一样对不上就不开。
 6. **开新系统**：先开改库存、改价、停用、删除（别的块）。这几样稳 3 天以后开上架：1 家店 1 件，等到在线商品里看到它；再 10 件；再整店；再全部。每一级都看过结果才开下一级。
 7. 改码等上架稳了 2 周再开。
 
@@ -680,31 +683,31 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 
 | 状态 | 旧表和旧字段 | 搬到哪 | 怎么核对 |
 |---|---|---|---|
-| SKU 登记簿 | `catalog.listing_sources`：`store, sku, source_type, source_key, abandoned_at, abandoned_reason, replaced_by, replaces, replaced_at` | `app.listings`，分两遍。第一遍先搬作废的，再搬在换的，最后搬活的，`replaces_id` 一律空着；第二遍按同店加 SKU 找到编号，补上 `replaces_id`。一遍做完会被外键拒绝：改码失败过的，作废的是新码，它还指着活着的旧码（`refdata/schema.sql:322-327`）。来源是亚马逊、但 `shared.products` 里没有的，先补一行只有 ASIN 的商品。出身不明的：货源留空，`want='watch'` | 总行数；按来源 × 活着、在换、作废分别数；每店行数。全等。旧库 `replaces` 不空的行数，等于新库 `replaces_id` 不空的行数 |
-| 在线状态 | `catalog.walmart_items`：`published_status, missing_since, item_id, price, avail_qty` | `app.listings` 的平台那几列（归在线商品那一块） | 每店在架数全等 |
-| 同款组号 | `catalog.variant_groups`：`store, family_key, group_code` | `app.variant_groups`，一个字不改，`vg_` 开头的也照搬 | 行数全等；抽 200 个在架的，和在线商品里的组号一样 |
-| UPC 池 | `catalog.upc_pool`：`upc, status, asin, store, sku, put_date, claimed_at, used_at` | `app.upcs`。空的是 free，claimed 是 held，used 是 used，conflict、bad_prefix、burned_delete、burned_lock 都是 burned，`why` 依次写 `conflict`、`bad_prefix`、`deleted`、`locked`。有店有 ASIN 的，都写上 `shop_id`、`product_id` | 七种状态分别数，全等；free 的个数和飞书上的余量一样 |
+| SKU 登记簿 | `catalog.listing_sources`：`store, sku, source_type, source_key, abandoned_at, abandoned_reason, replaced_by, replaces, replaced_at` | `listings.listings`，分两遍。第一遍先搬作废的，再搬在换的，最后搬活的，`replaces_id` 一律空着；第二遍按同店加 SKU 找到编号，补上 `replaces_id`。一遍做完会被外键拒绝：改码失败过的，作废的是新码，它还指着活着的旧码（`refdata/schema.sql:322-327`）。来源是亚马逊、但 `catalog.products` 里没有的，先补一行只有 ASIN 的商品。出身不明的：货源留空，`want='watch'` | 总行数；按来源 × 活着、在换、作废分别数；每店行数。全等。旧库 `replaces` 不空的行数，等于新库 `replaces_id` 不空的行数 |
+| 在线状态 | `catalog.walmart_items`：`published_status, missing_since, item_id, price, avail_qty` | `listings.listings` 的平台那几列（归在线商品那一块） | 每店在架数全等 |
+| 同款组号 | `catalog.variant_groups`：`store, family_key, group_code` | `listings.variant_groups`，一个字不改，`vg_` 开头的也照搬 | 行数全等；抽 200 个在架的，和在线商品里的组号一样 |
+| UPC 池 | `catalog.upc_pool`：`upc, status, asin, store, sku, put_date, claimed_at, used_at` | `listings.upcs`。空的是 free，claimed 是 held，used 是 used，conflict、bad_prefix、burned_delete、burned_lock 都是 burned，`why` 依次写 `conflict`、`bad_prefix`、`deleted`、`locked`。有店有 ASIN 的，都写上 `shop_id`、`product_id` | 七种状态分别数，全等；free 的个数和飞书上的余量一样 |
 | 领了没用的 UPC | 上面 `status='claimed'` 的 | `shop_id`、`product_id` 一律写上；找得到活着的登记的，另外再写 `listing_id`。同店同货有多个的，留最早领的（`services/upc_pool.py:150-170`），其余先不放回，列出来给人看 | 列出几条、留下几条、挂起几条，加起来等于 claimed 总数。拿全部 held 的，用新的领号程序按同店同商品再要一次，给回来的必须是原来那个号 |
 | 超过 12 位的旧号 | `catalog.upc_pool` 里 13、14 位的（`services/upc_pool.py:51-56`） | 先去掉前面的 0。正好 12 位的和池里比：池里已有同一个号，合成一行，有一边用过就算用过；池里没有，按 12 位搬进来。还是超过 12 位的，单独列一份，不搬 | 合并几条、搬进几条、没搬几条，写进核对单 |
-| 占用 | `catalog.claims`：全部字段，含已释放的 | `app.claims` | 按种类 × 有效、已释放分别数，全等；每店有效数全等 |
-| 没做完的上架行 | 上架表里没结束的：等审核、能上、被拦、失败可再试 | `app.list_tasks`，要用新规则先审过。先让人清一遍：表上写着“产品占用”“品牌占用”的旧行会在撤闸后直接上（`docs/plan.md:92-98`），搬之前要过目 | 按“是否上架 × 上架结果”分组数，和飞书导出全等 |
+| 占用 | `catalog.claims`：全部字段，含已释放的 | `publish.claims` | 按种类 × 有效、已释放分别数，全等；每店有效数全等 |
+| 没做完的上架行 | 上架表里没结束的：等审核、能上、被拦、失败可再试 | `publish.list_tasks`，要用新规则先审过。先让人清一遍：表上写着“产品占用”“品牌占用”的旧行会在撤闸后直接上（`docs/plan.md:92-98`），搬之前要过目 | 按“是否上架 × 上架结果”分组数，和飞书导出全等 |
 | 结果不明的行 | 上架表「是否上架」= Unknown | 切换前自愈完。剩下的搬成“结果不明”，绑住那个 UPC | 条数全等，逐条看过 |
-| 还在平台审核的 | 上架表「上架结果」= ASYNC_PENDING | `app.list_tasks` 的“在路上”。靠在线商品同步收尾，满 5 天还没出现的转人工（5 天的口径在技能 `:394`） | 条数全等 |
-| 试过几次 | `ops.feed_items`：`feed_type='MP_ITEM'`、`workflow='list_new'`、`status='failed'`，只数最近一次弃码以后的 | `app.list_tasks.tries` | 抽 200 件人工数 |
-| 政策拒、内容拒、锁死 | 上架表「上架结果」= PROHIBITED、CONTENT_REJECTED、SKU_LOCKED | `app.list_tasks` 的“停下等人”。锁死的，另写一条 `app.removals`（停用，来源 `sku_locked`） | 三种分别数，全等 |
-| 冷却 | `listing.retire_cooldown`：`store, sku, feed_id, retired_at, status` | `app.removals`，来源 `sku_locked`，`wait_until` = `retired_at` 加 24 小时；停用失败的写成“要人看”。写法和 [upkeep.md](./upkeep.md) 第 8 节同一条 | 按状态数，全等。在途应为 0 |
-| 改码台账 | `listing.sku_migrations`：全部字段 | `app.sku_moves`，双挂的照样挂着 | 五种状态分别数，全等。在途应为 0 |
+| 还在平台审核的 | 上架表「上架结果」= ASYNC_PENDING | `publish.list_tasks` 的“在路上”。靠在线商品同步收尾，满 5 天还没出现的转人工（5 天的口径在技能 `:394`） | 条数全等 |
+| 试过几次 | `ops.feed_items`：`feed_type='MP_ITEM'`、`workflow='list_new'`、`status='failed'`，只数最近一次弃码以后的 | `publish.list_tasks.tries` | 抽 200 件人工数 |
+| 政策拒、内容拒、锁死 | 上架表「上架结果」= PROHIBITED、CONTENT_REJECTED、SKU_LOCKED | `publish.list_tasks` 的“停下等人”。锁死的，另写一条 `submit.removals`（停用，来源 `sku_locked`） | 三种分别数，全等 |
+| 冷却 | `listing.retire_cooldown`：`store, sku, feed_id, retired_at, status` | `submit.removals`，来源 `sku_locked`，`wait_until` = `retired_at` 加 24 小时；停用失败的写成“要人看”。写法和 [upkeep.md](./upkeep.md) 第 8 节同一条 | 按状态数，全等。在途应为 0 |
+| 改码台账 | `listing.sku_migrations`：全部字段 | `publish.sku_moves`，双挂的照样挂着 | 五种状态分别数，全等。在途应为 0 |
 | 在途的提交 | `ops.feed_log`、`ops.feed_items` | 上架、跟卖、改码、锁死停用这四样**不搬在途的**，等到 0。普通的停用、删除没落定的，补记进新账本，照 [../13-cutover.md](../13-cutover.md) 第六节做。已落定的归提交账那一块当历史 | 四样在途 = 0 |
 | 今天已上几件 | `ops.feed_items` 今天的 `MP_ITEM` | 不用搬。上架早就停了，当天是 0 | 0 |
-| 每店规则 | 上下架限额表每一格 | 店铺规则（归规则那一块） | 每列有值的格子数全等，逐店逐格比 |
-| 模型回答 | `catalog.llm_cache` | `shared.ai_cache`，整张搬。指纹算法照旧，否则第一天要重新花钱问一遍 | 行数全等；拿 200 件试，命中 200 件 |
-| 排名周表 | PR164 `catalog.rank_weekly`、`catalog.season_terms` | `shared.rank_weekly`、`shared.season_terms`。过季要看半年，不搬就要等半年 | 每周行数全等 |
-| 浏览量 | PR164 `catalog.item_traffic` | `app.listing_traffic` | 每店每天行数全等，空白个数也全等 |
-| 因过季或流量不好下掉的 | `catalog.product_events` 和删除表里原因是“过季”“流量不好”的 | `app.removals`，状态 `gone`，来源 `season`、`low_traffic`，`settled_at` 写当时下掉的时间。不搬的话，刚下掉的会被选回来 | 两种原因分别数，全等 |
+| 每店规则 | 上下架限额表每一格 | 店铺规则（归店铺那一块） | 每列有值的格子数全等，逐店逐格比 |
+| 模型回答 | `catalog.llm_cache` | `review.ai_cache`，整张搬。指纹算法照旧，否则第一天要重新花钱问一遍 | 行数全等；拿 200 件试，命中 200 件 |
+| 排名周表 | PR164 `catalog.rank_weekly`、`catalog.season_terms` | `catalog.rank_weekly`、`publish.season_terms`。过季要看半年，不搬就要等半年 | 每周行数全等 |
+| 浏览量 | PR164 `catalog.item_traffic` | `listings.listing_traffic` | 每店每天行数全等，空白个数也全等 |
+| 因过季或流量不好下掉的 | `catalog.product_events` 和删除表里原因是“过季”“流量不好”的 | `submit.removals`，状态 `gone`，来源 `season`、`low_traffic`，`settled_at` 写当时下掉的时间。不搬的话，刚下掉的会被选回来 | 两种原因分别数，全等 |
 | 下架计划里还没做的 | 选品目录的 `retire_plan.csv`，状态“计划” | 不搬。切换后第一周重新出 | 旧的标作废 |
 | 选品当周的台账 | 选品目录的 `ledger.csv`、`state.json`、`exports/` | 不搬。切换前那一周收尾，切换后从新的一周开始。文件存档 | 没有已交付没处理的预览 |
-| 经营模式结论 | 选品目录的 `_tools/f2_cache.csv` | `shared.fit_checks`。一轮要看好几万件，丢了要重看 | 行数全等 |
-| 类目标准 | `<DATA_ROOT>/reference/category_standard/` | `shared.category_rules`，页面上传 | 节点数全等 |
+| 经营模式结论 | 选品目录的 `_tools/f2_cache.csv` | `publish.fit_checks`。丢了要从头重看 | 行数全等 |
+| 类目标准 | `<DATA_ROOT>/reference/category_standard/` | `publish.category_rules`，页面上传 | 节点数全等 |
 | 产品分配表 | 没填店铺的行 | 不搬，导出存一份 | 无 |
 | 跟卖表 | 全部 | 不搬，导出存一份 | 无 |
 
@@ -716,7 +719,7 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 - 被沃尔玛下架了，照样会删（`workflows/problem_scan.py:100-114`）。
 - 它认不出“这家店已经有这个商品”，晚上 20:00 会给同一个商品再发一个新码、新 UPC 上一遍，同一家店两条（`workflows/list_new.py:346-352`）。
 
-所以新系统从第一天起每晚出一份“退回包”，用来试装；真退的时候关了总闸再现做一份，不能拿昨晚的顶替。这一块要放进去的：新发的码和货源、新作废的码和换码、用掉和作废的 UPC、新的组号、新的和释放的占用、改了的规则、上过架的结果（旧上架表那一行写成已上，还在路上的写 `Unknown`）、还在等 24 小时的 SKU 锁死。整份清单在 [../13-cutover.md](../13-cutover.md) 第七节，逐样写到哪张旧表在 [move.md](./move.md) 第 7 节。
+所以新系统从第一天起每晚出一份“退回包”，只用来试装，不放进收件处。真退的时候关了总闸再现做一份，只认这一份，装的时候要输入它的编号。这一块要放进去的：新发的码和货源、新作废的码和换码、用掉和作废的 UPC、新的组号、新的和释放的占用、改了的规则、上过架的结果（旧上架表那一行写成已上，还在路上的写 `Unknown`）、还在等 24 小时的 SKU 锁死。整份清单在 [../13-cutover.md](../13-cutover.md) 第七节，逐样写到哪张旧表在 [move.md](./move.md) 第 7 节。
 
 两条不能错：
 
@@ -729,4 +732,4 @@ SKU 锁死满 24 小时以后换码重上，只有 `removals.unlock` 一个任�
 
 ## 9. 要所有者定的
 
-要所有者定的事在 [../README.md](../README.md) 的“要你说一句”和“你点头才改”两张表里，先按一种做法往下做的小事在 [../14-defaults.md](../14-defaults.md)。
+要所有者定的事在 [../20-decide.md](../20-decide.md) 的“到那一步再问你”和“想改你原来规则的”两张表里，先按一种做法往下做的小事在 [../14-defaults.md](../14-defaults.md)。
