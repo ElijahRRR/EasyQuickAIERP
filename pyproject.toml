@@ -41,6 +41,7 @@ ignore = ["RUF001", "RUF002", "RUF003", "S101", "S608", "B008"]
 "tests/*" = ["S105", "S106", "S107"]
 "server/cli.py" = ["T20"]
 "tests/demo.py" = ["T20", "S105", "S106"]
+"tests/schema/rules.py" = ["T20", "E501", "E731"]
 
 [tool.mypy]
 python_version = "3.12"
