@@ -27,30 +27,37 @@
 
 ## 领任务
 
+排着队的在 `app.collect_queue`，采完就从里面删掉，结果写进 `app.collect_log`。
+
 ```sql
-update app.collect_items
-   set state = 'running', worker = $1, lease_until = now() + interval '3 minutes',
-       tries = tries + 1
- where id in (select id from app.collect_items
-               where state = 'waiting' and not_before <= now()
+-- 对每个有活的团队各领一份，一次一共领 200 个
+update app.collect_queue
+   set worker = $1, lease_until = now() + interval '3 minutes', tries = tries + 1
+ where id in (select id from app.collect_queue
+               where team_id = $2
+                 and not_before <= now()
+                 and (lease_until is null or lease_until < now())
                order by priority desc, id
-               limit 50
+               limit $3
                for update skip locked)
 returning *;
 ```
 
-领、交两个动作已经写好，在 `server/modules/collect/service.py`（`claim`、`finish`），审单先用上了。第 3 步搬采集进程时接到这两个上，再加批次。
+- `skip locked` 让几个采集线程同时领，不会领到同一个。领走 3 分钟没回音，别的线程可以接着领。
+- 先领审单要的。其余的，有几个团队在排队就平分，一个团队传 10 万个，不会让别的团队一直等。
+- 两个团队都要采同一个商品、同一个邮编，12 小时内采过就直接用，不再采一次。审单要的除外，必须是这一单进来以后采的。
 
-`skip locked` 让几个采集线程同时领，不会领到同一个。领走 3 分钟没回音，自动还回去。
+领、交两个动作已经写好，在 `server/modules/collect/operations.py`（`claim`、`finish`），审单先用上了。现在是一张表、先来的团队先领完，第 3 步动手前按上面改。
 
 ## 写结果
 
-每 200 个或每 1 秒写一次，一个事务里做四件事：
+每 200 个或每 1 秒写一次，200 个合成几条语句，不一个一个写。一个事务里做五件事：
 
 1. `product_offers` 更新这个“ASIN 加邮编”。和原来不一样，才在 `product_offer_changes` 加一行；一样就只更新“最近看过的时间”。
-2. 采成功的，更新 `products`：空值不盖旧值；审核要看的内容变了，把用到它的团队的审核标成“要重审”。
-3. `collect_items` 写状态和原因。
-4. 排下一件事：审单要的就去机审，在卖的就去算售价。
+2. 采成功的，更新 `products` 和 `product_details`：空值不盖旧值；审核要看的内容变了，把用到它的团队的审核标成“要重审”。
+3. 有这个商品的团队，`team_products` 那一行跟着改。商品库列表读的就是它。
+4. `collect_queue` 删掉这一条，`collect_log` 写结果和原因。
+5. 排下一件事：审单要的就去机审，在卖的就去算售价。
 
 ## 一个 ASIN 的结果
 
@@ -68,21 +75,16 @@ returning *;
 ## 批次
 
 - 批次号写成 `C1229-01`：月日加当天第几批。
-- 进度条读 `collect_items` 的计数，页面每 2 秒问一次，采完就停。
-- 商品库按批次号查，查的是 `collect_items`，不是另存一份名单。
+- 进度条读批次那一行上的计数，每写一次结果跟着加，不用每次去数几万行。页面每 2 秒问一次，采完就停。
+- 商品库按批次号查，查的是 `collect_log`，不是另存一份名单。
 - 停止：没轮到的不再领，正在采的采完。以后能接着采，批次号不变。
 - 机审要的价格走同一套，批次类型是“审单用”，优先级最高，不出现在采集页的列表里。
 
-## 压测
+## 量大时测一遍
 
-过了这一关才往下走：
+过了这一关才往下走。不专门造数据，从旧系统的备份恢复一份到你的 Mac，里面本来就有一百多万个商品。怎么测、多快算过关，见 [10-scale.md](./10-scale.md) 第七节。
 
-1. 用虚构数据灌 150 万个商品、2000 万条变化记录。
-2. 模拟采集每分钟写 5000 个，连续 30 分钟。
-3. 同时每秒打开 5 次商品库和 1 次商品详情。
-4. 要求：写入不积压；商品库 95% 的请求在 1 秒内；详情 95% 在 0.5 秒内。
-
-达不到时按这个顺序调：加大每批写入的条数；去掉快照表上不用的索引；原始数据单独放一张表；最后才考虑采集单独一个库。
+达不到时按这个顺序调：加大每批写入的条数；去掉用不上的索引；把采集搬到第二台机器，还连同一个数据库。
 
 ## 和旧采集器比
 
