@@ -11,7 +11,7 @@
 通用规矩：
 
 - 主键是自己的编号。PO 号、SKU、ItemID、ASIN 单独存一列，不当主键。
-- 时间存 `timestamptz`。金额用 `numeric(12,2)`，旁边存币种。
+- 时间存 `timestamptz`。金额用 `numeric(12,2)`，旁边存币种。两张列表表（`team_products`、`listings`）里用来排序和筛选的成本、利润另存成整数的“分”，原因见 [11-queries.md](./11-queries.md)。
 - 没采到存空，不存 0。
 - 平台给的状态和我们的决定不放在同一列。
 - 历史类的表只加不改，程序账号没有改和删的权限。
