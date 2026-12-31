@@ -31,22 +31,36 @@ package = false
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# 旧采集器的两个文件，原样拿来对照，一个字都不改
+extend-exclude = ["sim/collect/old/adaptive.py", "sim/collect/old/metrics.py"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PT", "S", "DTZ", "T20"]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PT", "S", "DTZ", "T20", "TID251"]
 # 中文标点不是写错；测试里用 assert；SQL 拼的都是写死的表名和列名
 ignore = ["RUF001", "RUF002", "RUF003", "S101", "S608", "B008"]
 
+# 连外面的那条引用检查分不出 urllib.request 和 urllib.parse，在这里拦
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"urllib.request".msg = "连外面只有两处：平台的写进那一家的 client.py，飞书、AI 这些放 server/outside/。都用 httpx"
+
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106", "S107"]
+"tests/test_sim_*" = ["S311"]
 "server/cli.py" = ["T20"]
 "tests/demo.py" = ["T20", "S105", "S106"]
+"sim/*" = ["T20", "S311"]
+"sim/collect/world.py" = ["RUF009"]
+"tests/schema/rules.py" = ["T20", "E501", "E731"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["server"]
+packages = ["server", "sim"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["sim.collect.old.adaptive", "sim.collect.old.metrics"]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -60,7 +74,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "只能从上往下引用"
 type = "layers"
-layers = ["server.app", "server.api | server.jobs", "server.modules", "server.platforms", "server.core"]
+layers = ["server.app", "server.api | server.jobs", "server.modules", "server.platforms | (server.outside)", "server.core"]
 exhaustive = false
 
 [[tool.importlinter.contracts]]
@@ -68,3 +82,13 @@ name = "规则是纯计算，不碰数据库和平台"
 type = "forbidden"
 source_modules = ["server.modules.*.rules", "server.modules.orders.judge"]
 forbidden_modules = ["server.core.db", "server.platforms", "psycopg", "httpx"]
+
+# 小样的六条里，现在的代码过得了的先守这一条。别的五条在接线第 5 次换上，见 docs/plan/19-rewire.md
+[[tool.importlinter.contracts]]
+name = "连外面只有两处：各家平台的 client.py，和 outside"
+type = "forbidden"
+source_modules = ["server.core", "server.modules", "server.platforms", "server.api", "server.jobs", "server.app", "server.cli"]
+forbidden_modules = ["httpx", "requests", "curl_cffi", "aiohttp", "urllib3", "http", "socket"]
+allowed_imports = ["server.platforms.*.client -> *"]
+allow_indirect_imports = true
+broken_contract_guidance = "平台的写进那一家的 client.py。飞书、AI 这些不是平台的，放 server/outside/。"

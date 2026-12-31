@@ -7,7 +7,10 @@
 - **[开发方案](./docs/plan/README.md)**：要做成什么、先做什么后做什么、每一步怎么做、现在做到哪一步。
 - [写代码的规矩](./docs/rules.md)
 
-旧程序在 `WalmartAPI-Contral` 和 `amazon-scraper-v4` 里，还在每天跑。新系统按功能把它们搬过来，搬完一块、核对一块，再停旧的一块。
+旧程序在 `WalmartAPI-Contral` 和 `amazon-scraper-v4` 里，还在每天跑。新系统把它们今天做的事全部重写完，和旧系统每天对照，再一次换过去。换之前，新系统对真店只读。
+
+- 旧系统的每一样去哪：[docs/plan/12-coverage.md](./docs/plan/12-coverage.md)
+- 怎么对照、怎么演练、怎么换、怎么退回：[docs/plan/13-cutover.md](./docs/plan/13-cutover.md)
 
 ## 旧方案
 

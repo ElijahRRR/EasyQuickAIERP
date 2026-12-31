@@ -1,0 +1,19 @@
+{
+ "now": {
+  "接口 GET /api/core/failed 要 module": "可不给 null|string",
+  "接口 GET /api/core/failed 返回 [].args": "object",
+  "接口 GET /api/core/failed 返回 [].error": "string",
+  "接口 GET /api/core/failed 返回 [].id": "integer",
+  "接口 GET /api/core/failed 返回 [].module": "string",
+  "接口 GET /api/core/failed 返回 [].task": "string",
+  "接口 GET /api/core/page/{page} 要 page": "必填 string",
+  "接口 GET /api/core/page/{page} 返回 [].name": "string",
+  "接口 GET /api/core/page/{page} 返回 [].title": "string",
+  "接口 GET /api/core/page/{page} 返回 [].url": "string",
+  "接口 POST /api/core/redo 要 module": "可不给 null|string",
+  "接口 POST /api/core/redo 返回 整个": "integer"
+ },
+ "old_jobs": [
+  
+ ]
+}

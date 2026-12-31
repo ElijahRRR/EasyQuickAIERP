@@ -1,0 +1,37 @@
+{
+ "now": {
+  "事件 shops.enabled 带 ids": "编号",
+  "事件 shops.enabled 带 team_id": "编号",
+  "任务 shops.check_link 收 shop_id": "必填",
+  "任务 shops.check_link 收 team_id": "必填",
+  "接口 GET /api/shops/platforms 要 X-Team": "必填 integer",
+  "接口 GET /api/shops/platforms 返回 [].cells[].label": "string",
+  "接口 GET /api/shops/platforms 返回 [].cells[].name": "string",
+  "接口 GET /api/shops/platforms 返回 [].cells[].secret": "boolean",
+  "接口 GET /api/shops/platforms 返回 [].code": "string",
+  "接口 GET /api/shops/platforms 返回 [].label": "string",
+  "接口 GET /api/shops/shops 要 X-Team": "必填 integer",
+  "接口 GET /api/shops/shops 返回 [].id": "integer",
+  "接口 GET /api/shops/shops 返回 [].link_checked": "boolean",
+  "接口 GET /api/shops/shops 返回 [].name": "string",
+  "接口 GET /api/shops/shops 返回 [].status": "string",
+  "接口 GET /api/shops/shops/{shop_id} 要 X-Team": "必填 integer",
+  "接口 GET /api/shops/shops/{shop_id} 要 shop_id": "必填 integer",
+  "接口 GET /api/shops/shops/{shop_id} 返回 id": "integer",
+  "接口 GET /api/shops/shops/{shop_id} 返回 link_checked": "boolean",
+  "接口 GET /api/shops/shops/{shop_id} 返回 name": "string",
+  "接口 GET /api/shops/shops/{shop_id} 返回 status": "string",
+  "接口 GET /api/shops/shops/{shop_id} 返回 整个": "可以是空",
+  "接口 POST /api/shops/shops/{shop_id}/enable 要 X-Team": "必填 integer",
+  "接口 POST /api/shops/shops/{shop_id}/enable 要 shop_id": "必填 integer",
+  "接口 POST /api/shops/shops/{shop_id}/enable 返回 整个": "boolean",
+  "视图 shops.pub_shops 列 id": "bigint",
+  "视图 shops.pub_shops 列 name": "text",
+  "视图 shops.pub_shops 列 platform": "text",
+  "视图 shops.pub_shops 列 status": "text",
+  "视图 shops.pub_shops 列 team_id": "bigint"
+ },
+ "old_jobs": [
+  {"task": "shops.check_link", "args": {"team_id": 1, "shop_id": 1}}
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "now": {
+  "任务 orders.check 收 shop_id": "必填",
+  "任务 orders.check 收 team_id": "必填",
+  "任务 orders.count_sold 收 ids": "必填",
+  "任务 orders.count_sold 收 team_id": "必填",
+  "任务 orders.on_offers_changed 收 ids": "必填",
+  "任务 orders.on_offers_changed 收 team_id": "必填",
+  "任务 orders.on_shops_enabled 收 ids": "必填",
+  "任务 orders.on_shops_enabled 收 team_id": "必填",
+  "任务 orders.rebuild 收 team_id": "可不给",
+  "任务 orders.review_now 收 ids": "必填",
+  "任务 orders.review_now 收 team_id": "必填",
+  "接口 GET /api/orders/lines 要 X-Team": "必填 integer",
+  "接口 GET /api/orders/lines 要 shop_id": "可不给 integer|null",
+  "接口 GET /api/orders/lines 返回 [].cost_cents": "integer|null",
+  "接口 GET /api/orders/lines 返回 [].id": "integer",
+  "接口 GET /api/orders/lines 返回 [].product_id": "integer",
+  "接口 GET /api/orders/lines 返回 [].shop": "string",
+  "接口 GET /api/orders/lines 返回 [].sold_cents": "integer",
+  "接口 GET /api/orders/lines 返回 [].verdict": "null|string",
+  "接口 GET /api/orders/products/{product_id}/count 要 X-Team": "必填 integer",
+  "接口 GET /api/orders/products/{product_id}/count 要 product_id": "必填 integer",
+  "接口 GET /api/orders/products/{product_id}/count 返回 整个": "integer",
+  "接口 POST /api/orders/lines 收 product_id": "必填 integer",
+  "接口 POST /api/orders/lines 收 shop_id": "必填 integer",
+  "接口 POST /api/orders/lines 收 sold_cents": "必填 integer",
+  "接口 POST /api/orders/lines 要 X-Team": "必填 integer",
+  "接口 POST /api/orders/lines 返回 整个": "integer",
+  "接口 POST /api/orders/products/{product_id}/review 要 X-Team": "必填 integer",
+  "接口 POST /api/orders/products/{product_id}/review 要 product_id": "必填 integer",
+  "接口 POST /api/orders/products/{product_id}/review 返回 整个": "integer"
+ },
+ "old_jobs": [
+  {"task": "orders.on_offers_changed", "args": {"team_id": 1, "ids": [1], "_hops": 1}},
+  {"task": "orders.on_shops_enabled", "args": {"team_id": 1, "ids": [1], "_hops": 1}},
+  {"task": "orders.check", "args": {"team_id": 1, "shop_id": 1}},
+  {"task": "orders.review_now", "args": {"team_id": 1, "ids": [1], "_hops": 1}},
+  {"task": "orders.rebuild", "args": {}},
+  {"task": "orders.count_sold", "args": {"team_id": 1, "ids": [1], "_hops": 1}},
+  {"task": "orders.rebuild", "args": {"team_id": 1}}
+ ]
+}
